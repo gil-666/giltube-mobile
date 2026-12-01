@@ -13,9 +13,12 @@ export interface AppSettings {
   movieVersion: string;
   // Show captions on Geels (CC button in the Geels viewer).
   geelCaptions: boolean;
+  // Draw subtitles that have an original ASS script with libass (karaoke,
+  // typesetting, the video's fonts) instead of plain captions.
+  styledSubtitles: boolean;
 }
 
-const defaults: AppSettings = { language: 'system', pipEnabled: true, backgroundPlayback: true, resumePlayback: true, doubleTapSeconds: 10, hdrEnabled: true, movieVersion: '', geelCaptions: true };
+const defaults: AppSettings = { language: 'system', pipEnabled: true, backgroundPlayback: true, resumePlayback: true, doubleTapSeconds: 10, hdrEnabled: true, movieVersion: '', geelCaptions: true, styledSubtitles: true };
 const storageKey = 'giltube.app-settings.v1';
 const Context = createContext<{ settings: AppSettings; ready: boolean; update: (values: Partial<AppSettings>) => Promise<void>; reset: () => Promise<void> } | null>(null);
 

@@ -1,19 +1,346 @@
+diff --git a/node_modules/expo-video/android/build.gradle b/node_modules/expo-video/android/build.gradle
+index d2c09ac..e35fb9d 100644
+--- a/node_modules/expo-video/android/build.gradle
++++ b/node_modules/expo-video/android/build.gradle
+@@ -25,6 +25,8 @@ dependencies {
+   implementation "androidx.media3:media3-exoplayer-hls:${androidxMedia3Version}"
+   implementation "androidx.media3:media3-ui:${androidxMedia3Version}"
+   implementation "androidx.media3:media3-datasource-okhttp:${androidxMedia3Version}"
++  // GilTube: libass for styled (ASS/SSA) subtitles (StyledSubtitleView).
++  implementation "io.github.peerless2012:ass-kt:0.6.0-beta01"
+ 
+   def fragment_version = "1.8.9"
+   implementation "androidx.fragment:fragment:$fragment_version"
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/StyledSubtitleView.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/StyledSubtitleView.kt
+new file mode 100644
+index 0000000..516251e
+--- /dev/null
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/StyledSubtitleView.kt
+@@ -0,0 +1,297 @@
++package expo.modules.video
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.PorterDuff
++import android.os.Handler
++import android.os.HandlerThread
++import android.util.Log
++import android.view.Choreographer
++import android.view.View
++import androidx.media3.common.Player
++import expo.modules.kotlin.records.Field
++import expo.modules.kotlin.records.Record
++import io.github.peerless2012.ass.Ass
++import io.github.peerless2012.ass.AssRender
++import io.github.peerless2012.ass.AssTexType
++import io.github.peerless2012.ass.AssTrack
++import io.github.peerless2012.ass.AssVideoColorSpace
++import java.io.File
++import java.io.IOException
++import java.net.HttpURLConnection
++import java.net.URL
++
++// GilTube: styled (ASS/SSA) subtitles drawn with libass over the video, the
++// way a desktop player shows them. The app passes the showing track's original
++// script, the fonts it uses and the track's delay; this view renders the frame
++// for the player's position on every display frame. Rendering happens on a
++// background thread; the UI thread only draws the last finished frame.
++class StyledSubtitlesConfig : Record {
++  @Field val url: String = ""
++  @Field val fonts: List<String> = emptyList()
++  @Field val delayMs: Int = 0
++}
++
++class StyledSubtitleView(context: Context) : View(context) {
++  companion object {
++    private const val TAG = "GilTubeStyledSubs"
++    private const val MAX_FONT_BYTES = 64 * 1024 * 1024
++  }
++
++  var player: Player? = null
++  var onActiveChange: ((Boolean) -> Unit)? = null
++
++  private val thread = HandlerThread("giltube-libass").also { it.start() }
++  private val worker = Handler(thread.looper)
++  private val ui = Handler(context.mainLooper)
++
++  // Touched only on the worker thread.
++  private var ass: Ass? = null
++  private var track: AssTrack? = null
++  private var render: AssRender? = null
++  private var frameWidth = 0
++  private var frameHeight = 0
++  private var backBuffer: Bitmap? = null
++
++  // Touched only on the UI thread.
++  private var configKey = ""
++  private var loadGeneration = 0
++  private var ready = false
++  private var renderInFlight = false
++  private var frontBuffer: Bitmap? = null
++  private var hasContent = false
++  private var lastRenderedMs = Long.MIN_VALUE
++  private var delayMs = 0L
++  private var ticking = false
++  private var released = false
++
++  private val frameCallback = object : Choreographer.FrameCallback {
++    override fun doFrame(frameTimeNanos: Long) {
++      if (!ticking) return
++      requestRender()
++      Choreographer.getInstance().postFrameCallback(this)
++    }
++  }
++
++  init {
++    setWillNotDraw(false)
++    isClickable = false
++    isFocusable = false
++    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
++  }
++
++  fun setConfig(config: StyledSubtitlesConfig?) {
++    val key = if (config == null || config.url.isBlank()) "" else config.url + "|" + config.fonts.joinToString(",") + "|" + config.delayMs
++    if (key == configKey) return
++    configKey = key
++    val generation = ++loadGeneration
++    ready = false
++    hasContent = false
++    lastRenderedMs = Long.MIN_VALUE
++    if (isActiveShown) {
++      isActiveShown = false
++      setActive(false)
++    }
++    invalidate()
++    updateTicking()
++    worker.post { releaseRenderer() }
++    if (config == null || key.isEmpty()) return
++    delayMs = config.delayMs.toLong()
++    val url = config.url
++    val fonts = config.fonts.toList()
++    worker.post {
++      try {
++        val script = download(url)
++        val library = Ass()
++        for (fontUrl in fonts) {
++          try {
++            val data = cachedFont(fontUrl) ?: continue
++            library.addFont(fontUrl.substringAfterLast('/'), data)
++          } catch (error: Exception) {
++            Log.w(TAG, "font $fontUrl unavailable: ${error.message}")
++          }
++        }
++        val newTrack = library.createTrack()
++        newTrack.readBuffer(script)
++        val newRender = library.createRender()
++        newRender.setTrack(newTrack)
++        newRender.setCacheLimit(2000, 64)
++        ass = library
++        track = newTrack
++        render = newRender
++        frameWidth = 0
++        frameHeight = 0
++        ui.post {
++          if (generation != loadGeneration || released) return@post
++          ready = true
++          lastRenderedMs = Long.MIN_VALUE
++          updateTicking()
++        }
++      } catch (error: Exception) {
++        Log.w(TAG, "styled subtitles unavailable: ${error.message}")
++        releaseRenderer()
++        // The native (WebVTT) captions stay on.
++      }
++    }
++  }
++
++  fun release() {
++    released = true
++    ticking = false
++    Choreographer.getInstance().removeFrameCallback(frameCallback)
++    worker.post {
++      releaseRenderer()
++      thread.quitSafely()
++    }
++  }
++
++  private fun setActive(active: Boolean) {
++    onActiveChange?.invoke(active)
++  }
++
++  private fun updateTicking() {
++    val shouldTick = ready && isAttachedToWindow && !released
++    if (shouldTick == ticking) return
++    ticking = shouldTick
++    if (shouldTick) {
++      Choreographer.getInstance().postFrameCallback(frameCallback)
++    } else {
++      Choreographer.getInstance().removeFrameCallback(frameCallback)
++    }
++  }
++
++  private fun requestRender() {
++    val currentPlayer = player ?: return
++    if (!ready || renderInFlight || width <= 0 || height <= 0) return
++    val timeMs = currentPlayer.currentPosition - delayMs
++    // Paused on the same frame and nothing to redo.
++    if (timeMs == lastRenderedMs) return
++    val viewWidth = width
++    val viewHeight = height
++    val videoWidth = currentPlayer.videoSize.width
++    val videoHeight = currentPlayer.videoSize.height
++    val generation = loadGeneration
++    renderInFlight = true
++    worker.post {
++      val finished = renderFrame(timeMs, viewWidth, viewHeight, videoWidth, videoHeight)
++      ui.post {
++        renderInFlight = false
++        if (generation != loadGeneration || released) return@post
++        lastRenderedMs = timeMs
++        if (finished != null) {
++          val previous = frontBuffer
++          frontBuffer = finished.first
++          hasContent = finished.second
++          // Hand the old front buffer back for the next frame.
++          worker.post { if (backBuffer == null && previous != null && !previous.isRecycled) backBuffer = previous }
++          invalidate()
++        }
++        if (!isActiveShown) {
++          isActiveShown = true
++          setActive(true)
++        }
++      }
++    }
++  }
++
++  private var isActiveShown = false
++
++  // Worker thread. Returns the composed frame and whether it has anything on
++  // it, or null when libass reports no change.
++  private fun renderFrame(timeMs: Long, viewWidth: Int, viewHeight: Int, videoWidth: Int, videoHeight: Int): Pair<Bitmap, Boolean>? {
++    val currentRender = render ?: return null
++    val resized = viewWidth != frameWidth || viewHeight != frameHeight
++    if (resized) {
++      frameWidth = viewWidth
++      frameHeight = viewHeight
++      currentRender.setFrameSize(viewWidth, viewHeight)
++      if (videoWidth > 0 && videoHeight > 0) currentRender.setStorageSize(videoWidth, videoHeight)
++      backBuffer = null
++    }
++    val frame = currentRender.renderFrame(maxOf(0L, timeMs), AssTexType.BITMAP_RGBA, AssVideoColorSpace.BT709_TV) ?: return null
++    if (frame.changed == 0 && !resized) {
++      frame.images?.forEach { it.bitmap?.recycle() }
++      return null
++    }
++    var target = backBuffer
++    if (target == null || target.width != viewWidth || target.height != viewHeight || target.isRecycled) {
++      target = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
++    }
++    backBuffer = null
++    val canvas = Canvas(target)
++    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
++    var drawn = false
++    frame.images?.forEach { image ->
++      val bitmap = image.bitmap ?: return@forEach
++      canvas.drawBitmap(bitmap, image.x.toFloat(), image.y.toFloat(), null)
++      bitmap.recycle()
++      drawn = true
++    }
++    return target to drawn
++  }
++
++  override fun onDraw(canvas: Canvas) {
++    super.onDraw(canvas)
++    val bitmap = frontBuffer ?: return
++    if (!ready || !hasContent || bitmap.isRecycled) return
++    canvas.drawBitmap(bitmap, 0f, 0f, null)
++  }
++
++  override fun onAttachedToWindow() {
++    super.onAttachedToWindow()
++    updateTicking()
++  }
++
++  override fun onDetachedFromWindow() {
++    super.onDetachedFromWindow()
++    updateTicking()
++  }
++
++  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++    super.onSizeChanged(w, h, oldw, oldh)
++    lastRenderedMs = Long.MIN_VALUE
++  }
++
++  // Worker thread.
++  private fun releaseRenderer() {
++    render?.release()
++    track?.release()
++    ass?.release()
++    render = null
++    track = null
++    ass = null
++    backBuffer = null
++  }
++
++  private fun download(url: String): ByteArray {
++    val connection = URL(url).openConnection() as HttpURLConnection
++    connection.connectTimeout = 15000
++    connection.readTimeout = 30000
++    try {
++      if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
++      return connection.inputStream.use { input ->
++        val bytes = input.readBytes()
++        if (bytes.size > MAX_FONT_BYTES) throw IOException("too large")
++        bytes
++      }
++    } finally {
++      connection.disconnect()
++    }
++  }
++
++  // Fonts are named by content hash, so a cached copy never goes stale.
++  private fun cachedFont(url: String): ByteArray? {
++    val name = url.substringAfterLast('/').substringBefore('?')
++    if (!Regex("^[0-9a-f]{16,64}\\.(ttf|otf|ttc)$").matches(name)) return download(url)
++    val dir = File(context.cacheDir, "giltube-subtitle-fonts").apply { mkdirs() }
++    val file = File(dir, name)
++    if (file.isFile && file.length() > 0) return file.readBytes()
++    val data = download(url)
++    val temp = File(dir, "$name.part")
++    temp.writeBytes(data)
++    temp.renameTo(file)
++    return data
++  }
++}
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
-index 65f16a5..2ef2b8b 100644
+index 65f16a5..368cedf 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
-@@ -400,6 +400,9 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
+@@ -400,6 +400,12 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
    Prop("contentFit") { view: T, contentFit: ContentFit ->
      view.contentFit = contentFit
    }
++  Prop("styledSubtitles") { view: T, config: StyledSubtitlesConfig? ->
++    view.setStyledSubtitles(config)
++  }
 +  Prop("subtitleBottomPadding") { view: T, fraction: Float? ->
 +    view.subtitleBottomPadding = (fraction ?: expo.modules.video.utils.SubtitleUtils.DEFAULT_BOTTOM_PADDING_FRACTION).coerceIn(0f, 0.6f)
 +  }
    Prop("startsPictureInPictureAutomatically") { view: T, autoEnterPiP: Boolean? ->
      view.autoEnterPiP = autoEnterPiP ?: false
    }
+@@ -432,6 +438,7 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
+     throw MethodUnsupportedException("stopPictureInPicture")
+   }
+   OnViewDestroys {
++    it.releaseStyledSubtitles()
+     VideoManager.unregisterVideoView(it)
+   }
+   OnViewDidUpdateProps { view ->
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
-index 58c8b10..9df9521 100644
+index 58c8b10..f7ea462 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
 @@ -87,7 +87,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
@@ -25,7 +352,7 @@ index 58c8b10..9df9521 100644
      }
    }
  
-@@ -116,6 +116,14 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -116,6 +116,46 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
      pipParams = pipParams.copy(autoEnter = new)
    }
  
@@ -37,10 +364,50 @@ index 58c8b10..9df9521 100644
 +      SubtitleUtils.configureSubtitleView(playerView, context, value)
 +    }
 +
++  // GilTube: libass rendering of the showing track's original ASS script,
++  // inside the video's content frame so it follows the picture's size and
++  // position. While it draws, the WebVTT subtitle view is hidden.
++  private var styledSubtitleView: StyledSubtitleView? = null
++
++  fun setStyledSubtitles(config: StyledSubtitlesConfig?) {
++    if (config == null || config.url.isBlank()) {
++      styledSubtitleView?.setConfig(null)
++      return
++    }
++    val view = styledSubtitleView ?: StyledSubtitleView(context).also { created ->
++      created.player = videoPlayer?.player
++      created.onActiveChange = { active ->
++        playerView.subtitleView?.visibility = if (active) View.INVISIBLE else View.VISIBLE
++      }
++      val contentFrame = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
++      (contentFrame ?: playerView).addView(created, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
++      styledSubtitleView = created
++    }
++    view.setConfig(config)
++  }
++
++  fun releaseStyledSubtitles() {
++    styledSubtitleView?.let {
++      it.setConfig(null)
++      it.release()
++      (it.parent as? ViewGroup)?.removeView(it)
++    }
++    styledSubtitleView = null
++    playerView.subtitleView?.visibility = View.VISIBLE
++  }
++
    var contentFit: ContentFit = ContentFit.CONTAIN
      set(value) {
        playerView.resizeMode = value.toResizeMode()
-@@ -196,7 +204,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -133,6 +173,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+       oldPlayer?.removeListener(this)
+       newPlayer?.addListener(this)
+       field = newPlayer
++      styledSubtitleView?.player = newPlayer?.player
+       shouldHideSurfaceView = !hasEmittedFirstFrame
+       applySurfaceViewVisibility()
+       attachPlayer()
+@@ -196,7 +237,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
      this.playerView.videoSurfaceView?.alpha = 0f
  
      // Configure subtitle view to fix sizing issues with embedded styles
@@ -49,7 +416,7 @@ index 58c8b10..9df9521 100644
      addView(
        playerView,
        ViewGroup.LayoutParams(
-@@ -356,7 +364,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -356,7 +397,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
      // Set up listener for accessibility caption changes when attached to window
      setupCaptioningChangeListener()
      // Reconfigure when view is attached (handles returning from settings)
@@ -58,7 +425,7 @@ index 58c8b10..9df9521 100644
  
      // Set up window focus change listener
      decorView.onFocusChangeListener = windowFocusChangeListener
-@@ -368,7 +376,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -368,7 +409,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
      super.onVisibilityChanged(changedView, visibility)
      if (visibility == View.VISIBLE) {
        // Reconfigure subtitles when view becomes visible (immediate response)
@@ -67,7 +434,7 @@ index 58c8b10..9df9521 100644
      }
    }
  
-@@ -427,7 +435,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -427,7 +468,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
    private fun setupCaptioningChangeListener() {
      val captioningManager = context.getSystemService(Context.CAPTIONING_SERVICE) as? CaptioningManager
  
@@ -160,10 +527,10 @@ index 52bdcd8..98083fa 100644
      }
    }
 diff --git a/node_modules/expo-video/build/VideoView.types.d.ts b/node_modules/expo-video/build/VideoView.types.d.ts
-index 1e9cdeb..732e70d 100644
+index 1e9cdeb..44269e2 100644
 --- a/node_modules/expo-video/build/VideoView.types.d.ts
 +++ b/node_modules/expo-video/build/VideoView.types.d.ts
-@@ -17,6 +17,11 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+@@ -17,6 +17,18 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
   */
  export type SurfaceType = 'textureView' | 'surfaceView';
  export interface VideoViewProps extends ViewProps {
@@ -172,14 +539,21 @@ index 1e9cdeb..732e70d 100644
 +     * @platform android
 +     */
 +    subtitleBottomPadding?: number;
++  /**
++   * GilTube: renders the showing track's original ASS/SSA script with libass
++   * (karaoke, typesetting, its fonts) instead of the WebVTT, which is hidden
++   * while it draws. `delayMs` is the track's subtitle delay.
++   * @platform android
++   */
++  styledSubtitles?: { url: string; fonts: string[]; delayMs: number } | null;
      /**
       * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup) hook to create one.
       */
 diff --git a/node_modules/expo-video/src/VideoView.types.ts b/node_modules/expo-video/src/VideoView.types.ts
-index 665adef..65175bd 100644
+index 665adef..de713c6 100644
 --- a/node_modules/expo-video/src/VideoView.types.ts
 +++ b/node_modules/expo-video/src/VideoView.types.ts
-@@ -21,6 +21,11 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+@@ -21,6 +21,18 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
  export type SurfaceType = 'textureView' | 'surfaceView';
  
  export interface VideoViewProps extends ViewProps {
@@ -188,6 +562,13 @@ index 665adef..65175bd 100644
 +   * @platform android
 +   */
 +  subtitleBottomPadding?: number;
++  /**
++   * GilTube: renders the showing track's original ASS/SSA script with libass
++   * (karaoke, typesetting, its fonts) instead of the WebVTT, which is hidden
++   * while it draws. `delayMs` is the track's subtitle delay.
++   * @platform android
++   */
++  styledSubtitles?: { url: string; fonts: string[]; delayMs: number } | null;
    /**
     * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup) hook to create one.
     */

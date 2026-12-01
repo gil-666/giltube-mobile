@@ -98,11 +98,17 @@ export function loadRenditionCues(uri: string) {
   return cues;
 }
 
-async function loadTrackCues(masterURL: string, track: Track) {
+/** The master playlist's subtitle rendition for a player track. */
+export async function findTrackRendition(masterURL: string, track: Track) {
   const renditions = await loadSubtitleRenditions(masterURL);
-  const rendition = renditions.find((item) => item.name === track.name && item.language === track.language)
+  return renditions.find((item) => item.name === track.name && item.language === track.language)
     ?? renditions.find((item) => item.name === (track.name || track.label))
-    ?? renditions.find((item) => item.language === track.language);
+    ?? renditions.find((item) => item.language === track.language)
+    ?? null;
+}
+
+async function loadTrackCues(masterURL: string, track: Track) {
+  const rendition = await findTrackRendition(masterURL, track);
   if (!rendition) return [];
   return loadRenditionCues(rendition.uri);
 }
