@@ -44,8 +44,7 @@ export default function ProfileScreen() {
       {account?.user_type === 'admin' && <Menu icon="shield-checkmark-outline" label={t('Admin console')} onPress={() => router.push('/admin')} />}
       <Text style={styles.section}>{t('EXPLORE')}</Text>
       <Menu icon="musical-notes-outline" label={t('GilTube Music')} onPress={() => router.push('/music')} />
-      <Menu icon="film-outline" label={t('Movies')} onPress={() => router.push('/movies')} />
-      <Menu icon="tv-outline" label={t('Series')} onPress={() => router.push('/series')} />
+      <Menu icon="film-outline" label={t('GilFlix: movies & series')} onPress={() => router.push('/gilflix')} />
       <Menu icon="person-outline" label={t('Account settings')} onPress={() => web('/account-settings')} />
       <Menu icon="color-palette-outline" label={t('Themes')} onPress={() => router.push('/themes')} />
       <Menu icon="settings-outline" label={t('App settings')} onPress={() => router.push('/settings')} />

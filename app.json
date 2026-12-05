@@ -2,7 +2,7 @@
   "expo": {
     "name": "GilTube",
     "slug": "giltube",
-    "version": "0.9.51",
+    "version": "0.9.52",
     "scheme": "giltube",
     "icon": "./assets/images/giltube-icon-safe.png",
     "orientation": "default",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.gilservers.giltube",
-      "versionCode": 65,
+      "versionCode": 66,
       "softwareKeyboardLayoutMode": "resize",
       "googleServicesFile": "./google-services.json",
       "intentFilters": [
@@ -40,6 +40,7 @@
             { "path": "/subscriptions" },
             { "path": "/upload" },
             { "pathPrefix": "/geels" },
+            { "pathPrefix": "/gilflix" },
             { "pathPrefix": "/category/" },
             { "pathPrefix": "/channel" },
             { "pathPrefix": "/live" },
@@ -65,6 +66,7 @@
             { "path": "/es/subscriptions" },
             { "path": "/es/upload" },
             { "pathPrefix": "/es/geels" },
+            { "pathPrefix": "/es/gilflix" },
             { "pathPrefix": "/es/category/" },
             { "pathPrefix": "/es/channel" },
             { "pathPrefix": "/es/live" },

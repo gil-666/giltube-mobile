@@ -837,4 +837,6 @@ export const esMX: Record<string, string> = {
   ,"All parts sent. The server is putting your video together; this can take a minute for large files.": "Se enviaron todas las partes. El servidor está armando tu video; puede tardar un minuto con archivos grandes."
   ,"Resumed: {size} was already on the server from your earlier attempt.": "Reanudada: {size} ya estaban en el servidor de tu intento anterior."
   ,"Keep GilTube open until the upload finishes. If it stops, upload the same file again to continue.": "Mantén GilTube abierto hasta que termine la subida. Si se detiene, sube el mismo archivo otra vez para continuar."
+  ,"Movies & series": "Películas y series"
+  ,"GilFlix: movies & series": "GilFlix: películas y series"
 };
