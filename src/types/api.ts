@@ -33,6 +33,8 @@ export interface Video {
   explicit?: boolean;
   channel_id: string;
   channel?: Channel;
+  /** GilFlix/Music video requested without an account: hls_path was left out. */
+  sign_in_required?: boolean;
   progress?: number;
   width?: number;
   hidden?: boolean;
@@ -497,6 +499,8 @@ export interface MusicTrack {
   audio_url: string; audio_codec?: string; audio_container?: string; audio_sample_rate?: number; audio_bit_depth?: number; audio_lossless: boolean;
   /** AAC 128 / 256 / 320 kbps .m4a renditions. */
   audio_low_url: string; audio_medium_url: string; audio_high_url: string;
+  /** Requested without an account: the audio URLs were left out. */
+  sign_in_required?: boolean;
   lyrics?: string;
   /** LRC text: "[mm:ss.xx] line" */
   synced_lyrics?: string;

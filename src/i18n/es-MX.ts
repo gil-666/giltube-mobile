@@ -839,4 +839,9 @@ export const esMX: Record<string, string> = {
   ,"Keep GilTube open until the upload finishes. If it stops, upload the same file again to continue.": "Mantén GilTube abierto hasta que termine la subida. Si se detiene, sube el mismo archivo otra vez para continuar."
   ,"Movies & series": "Películas y series"
   ,"GilFlix: movies & series": "GilFlix: películas y series"
+  ,"Sign in to watch": "Inicia sesión para ver"
+  ,"Sign in to listen": "Inicia sesión para escuchar"
+  ,"Movies, series and music on GilTube are for registered users. Sign in or create a free account to keep watching.": "Las películas, series y música de GilTube son para usuarios registrados. Inicia sesión o crea una cuenta gratis para seguir viendo."
+  ,"GilTube Music is for registered users. Sign in or create a free account to listen.": "GilTube Music es para usuarios registrados. Inicia sesión o crea una cuenta gratis para escuchar."
+  ,"MEMBERS ONLY": "SOLO PARA MIEMBROS"
 };

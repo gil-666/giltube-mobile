@@ -101,7 +101,9 @@ function VideoWatchScreen() {
   const progress = useQuery({ queryKey: ['watch-progress', id, account?.id], queryFn: () => giltubeAPI.watchProgress(id), enabled: signedIn && !!id, retry: false });
   const subscription = useQuery({ queryKey: ['subscription', video?.channel_id, actorID], queryFn: () => giltubeAPI.subscription(video!.channel_id, actorID), enabled: signedIn && !!actorID && !!video?.channel_id });
   const playlists = useQuery({ queryKey: ['playlists', account?.id], queryFn: () => giltubeAPI.playlists(account!.id), enabled: signedIn && (playlistOpen || playlistCreatorOpen) });
-  const masterURL = video ? resolveMediaURL(video.hls_path) : '';
+  const masterURL = video && !video.sign_in_required ? resolveMediaURL(video.hls_path) : '';
+  // After signing in from the members-only card, fetch the playable copy.
+  useEffect(() => { if (signedIn && videoQuery.data?.sign_in_required) void videoQuery.refetch(); }, [signedIn, videoQuery.data?.sign_in_required]); // eslint-disable-line react-hooks/exhaustive-deps
   // Downloads always use the SDR master; the playback picker follows the
   // loaded source, so while HDR plays it lists the HDR renditions.
   const qualities = useQuery({ queryKey: ['hls-qualities', masterURL], queryFn: () => loadHLSQualities(masterURL), enabled: !!masterURL && !masterURL.startsWith('file:') });
@@ -174,12 +176,15 @@ function VideoWatchScreen() {
   const introQuery = useQuery({ queryKey: ['playback-intro', id], queryFn: () => giltubeAPI.playbackIntro(id), enabled: !!id && !introFinished, retry: false, staleTime: 0, gcTime: 0 });
   const introDecision = useMemo((): 'wait' | 'play' | 'skip' => {
     if (!introQuery.isFetched) return 'wait';
+    // Members-only videos show the sign-in card to guests, not the intro.
+    if (!signedIn && !videoQuery.isFetched) return 'wait';
+    if (videoQuery.data?.sign_in_required) return 'skip';
     const resumeEnabled = signedIn && settings.resumePlayback && startOverParam !== '1';
     if (resumeEnabled && !progress.isFetched) return 'wait';
     const resuming = resumeEnabled && isResumable(progress.data?.progress);
     const intro = introQuery.data;
     return resuming || !intro?.play || !intro.url || getDownload(id) ? 'skip' : 'play';
-  }, [getDownload, id, introQuery.data, introQuery.isFetched, progress.data?.progress, progress.isFetched, settings.resumePlayback, signedIn, startOverParam]);
+  }, [getDownload, id, introQuery.data, introQuery.isFetched, progress.data?.progress, progress.isFetched, settings.resumePlayback, signedIn, startOverParam, videoQuery.data?.sign_in_required, videoQuery.isFetched]);
   const introState: 'pending' | 'playing' | 'done' = introFinished || introDecision === 'skip' ? 'done' : introDecision === 'play' && !holdPlayback ? 'playing' : 'pending';
   const introStateRef = useRef(introState);
   const previousIntroStateRef = useRef(introState);
@@ -238,7 +243,10 @@ function VideoWatchScreen() {
       .catch((error) => setPlayerError({ id: target.id, message: error instanceof Error ? error.message : 'Unable to play this video.' }));
   }, [play]);
   useEffect(() => {
-    if (partyID || !video || startedIDRef.current === id) return;
+    // GilFlix/Music videos come without a playback path for guests.
+    // Guests wait for the server's copy: catalog data passed in when opening
+    // the screen still carries the path.
+    if (partyID || !video || video.sign_in_required || (!signedIn && !videoQuery.data && !getDownload(id)) || startedIDRef.current === id) return;
     startedIDRef.current = id;
     if (activeVideoIDRef.current === id) {
       expand();
@@ -246,7 +254,7 @@ function VideoWatchScreen() {
       return;
     }
     void playOwnVideo(video, opened?.sourceUri).then(() => setStartedID(id));
-  }, [expand, id, opened?.sourceUri, partyID, playOwnVideo, video]);
+  }, [expand, id, opened?.sourceUri, partyID, playOwnVideo, signedIn, video]); // eslint-disable-line react-hooks/exhaustive-deps
   const playerReleased = !partyID && !!video && startedID === id && !activeVideo && mode === 'hidden' && !sourceLoading && playerError?.id !== id;
 
   // Coming back to this screen (from a screen opened on top of it) expands
@@ -459,6 +467,14 @@ function VideoWatchScreen() {
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <StatusBar hidden={isFullscreen} />
     <GestureDetector gesture={playerGesture}><Animated.View style={[styles.playerShell, isFullscreen ? styles.playerFullscreen : { marginTop: insets.top }, playerMotion]}>
+      {!!video?.sign_in_required && <View style={styles.signInGate}>
+        {!!video.thumbnail_url && <Image source={resolveMediaURL(video.thumbnail_url)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={6} />}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.62)' }]} />
+        <Text style={styles.signInKicker}>{t('MEMBERS ONLY')}</Text>
+        <Text style={styles.signInTitle}>{t('Sign in to watch')}</Text>
+        <Text style={styles.signInBody}>{t('Movies, series and music on GilTube are for registered users. Sign in or create a free account to keep watching.')}</Text>
+        <PressableScale onPress={() => router.push('/login')} style={styles.signInButton}><Text style={styles.signInButtonText}>{t('Sign in')}</Text></PressableScale>
+      </View>}
       {showingPlayer ? <VideoView key={`${isFullscreen ? 'landscape' : 'portrait'}-player-${surfaceKey}-${isPlayingHDR ? 'hdr' : 'sdr'}`} ref={videoViewRef} player={player} onTouchStart={revealPlayerChrome} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture={settings.pipEnabled} startsPictureInPictureAutomatically={settings.pipEnabled} contentFit="contain" surfaceType={isPlayingHDR ? 'surfaceView' : 'textureView'} styledSubtitles={styledSubtitles} /> : playerReleased && isFocused ? <PressableScale accessibilityLabel={t('Play')} onPress={() => { setPlayerError(null); void playOwnVideo(video); }} style={styles.playerLoading}><Image source={resolveMediaURL(video.thumbnail_url)} style={[StyleSheet.absoluteFill, styles.releasedPoster]} contentFit="cover" /><View style={styles.releasedPlay}><Ionicons name="play" color={colors.white} size={30} /></View></PressableScale> : <View style={styles.playerLoading}><ActivityIndicator color={colors.accentBright} />{playerError?.id === id && <Text style={styles.playerError}>{playerError.message}</Text>}</View>}
       {showingPlayer && bridgeCaptions.length > 0 && <View pointerEvents="none" style={styles.bridgeCaptions}><Text style={styles.bridgeCaptionText}>{bridgeCaptions.join('\n')}</Text></View>}
       {showPlaybackLoading && <View pointerEvents="none" style={styles.buffering}><View style={styles.bufferingDisc}><ActivityIndicator color={colors.white} size="large" /></View></View>}
@@ -601,6 +617,12 @@ function ClipSource({ clip }: { clip: NonNullable<import('@/types/api').Video['c
 
 function clock(value: number) { const safe = Math.max(0, Math.floor(value || 0)); const minutes = Math.floor(safe / 60); const seconds = safe % 60; return `${minutes}:${seconds.toString().padStart(2, '0')}`; }
 const useStyles = makeStyles(() => ({
+  signInGate: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 6, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#000' },
+  signInKicker: { color: colors.accentBright, fontSize: 11, fontWeight: '900', letterSpacing: 1.6 },
+  signInTitle: { color: '#fff', fontSize: 22, fontWeight: '900', marginTop: 6, textAlign: 'center' },
+  signInBody: { color: 'rgba(255,255,255,.82)', fontSize: 13, lineHeight: 18, marginTop: 6, textAlign: 'center', maxWidth: 360 },
+  signInButton: { marginTop: 14, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 10 },
+  signInButtonText: { color: '#000', fontSize: 14, fontWeight: '800' },
   screen: { flex: 1, backgroundColor: colors.screen }, bridgeCaptions: { position: 'absolute', left: 16, right: 16, bottom: '14%', alignItems: 'center' }, bridgeCaptionText: { color: colors.white, backgroundColor: colors.black, fontSize: 16, lineHeight: 21, textAlign: 'center', paddingHorizontal: 4 }, playerShell: { width: '100%', aspectRatio: 16 / 9, overflow: 'hidden', backgroundColor: colors.black, zIndex: 2 }, playerFullscreen: { position: 'absolute', inset: 0, width: 'auto', height: 'auto', aspectRatio: undefined, zIndex: 100 }, fullscreenPartyChat: { position: 'absolute', top: 0, right: 0, bottom: 0, zIndex: 140, width: '36%', minWidth: 280, maxWidth: 390, paddingHorizontal: 8, backgroundColor: 'rgba(0,0,0,.34)', borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: 'rgba(255,255,255,.16)' }, fullscreenPartyChatOpen: { position: 'absolute', right: 12, zIndex: 140, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(30,30,34,.9)', borderWidth: 1, borderColor: 'rgba(255,255,255,.18)' }, fullscreenPartyChatBadge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentBright }, fullscreenPartyChatBadgeText: { color: colors.onAccent, fontSize: 8, fontWeight: '900' }, playerLoading: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 10 }, buffering: { position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', zIndex: 3 }, bufferingDisc: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.62)' }, playerError: { color: withAlpha(colors.white, .66), fontSize: 12, paddingHorizontal: 24, textAlign: 'center' }, seekFeedback: { position: 'absolute', top: '31%', zIndex: 5, minWidth: 102, alignItems: 'center', gap: 5, paddingVertical: 14, borderRadius: 52, backgroundColor: 'rgba(0,0,0,.58)' }, seekFeedbackBack: { left: '13%' }, seekFeedbackForward: { right: '13%' }, seekFeedbackText: { color: colors.white, fontSize: 10, fontWeight: '800' }, playerChrome: { position: 'absolute', inset: 0, zIndex: 4, alignItems: 'center' }, swipeHandle: { position: 'absolute', top: 8, width: 42, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,.7)' }, close: { position: 'absolute', top: 10, right: 10, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.68)' }, centerPlay: { position: 'absolute', top: '40%', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.56)' }, compactControls: { position: 'absolute', left: 8, right: 8, bottom: 7, height: 43, borderRadius: 12, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,.68)' }, controlButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }, controlTime: { color: colors.white, fontSize: 9, fontWeight: '700', marginLeft: 1 }, controlSpacer: { flex: 1 }, playerProgress: { position: 'absolute', left: 13, right: 13, bottom: 38, height: 24, justifyContent: 'center', zIndex: 5 }, playerProgressTrack: { height: 7, overflow: 'hidden', borderRadius: 4, backgroundColor: 'rgba(255,255,255,.34)' }, playerProgressFill: { height: '100%', backgroundColor: colors.accentBright }, playerProgressThumb: { position: 'absolute', width: 15, height: 15, marginLeft: -7.5, borderRadius: 8, backgroundColor: colors.accentBright, borderWidth: 2, borderColor: colors.white }, skipIntro: { position: 'absolute', right: 14, bottom: 69, height: 39, borderRadius: radii.md, borderWidth: 1, borderColor: 'rgba(255,255,255,.45)', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,.76)' }, skipIntroText: { color: colors.white, fontSize: 12, fontWeight: '900' },
   releasedPoster: { opacity: .55 }, releasedPlay: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.62)' },
   musicCard: { marginHorizontal: 20, marginTop: 14, padding: 12, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 13 }, musicCover: { width: 76, height: 76, borderRadius: radii.md, backgroundColor: colors.surfaceStrong }, musicCopy: { flex: 1, minWidth: 0 }, musicTitle: { color: colors.text, fontSize: 15, fontWeight: '900', marginTop: 4 }, musicActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 }, musicListen: { height: 32, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', gap: 6 }, musicListenText: { color: colors.onAccent, fontSize: 11, fontWeight: '900' }, musicAlbum: { height: 32, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: colors.surfaceStrong, flexDirection: 'row', alignItems: 'center', gap: 6 }, musicAlbumText: { color: colors.text, fontSize: 11, fontWeight: '800' },

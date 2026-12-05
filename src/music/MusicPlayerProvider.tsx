@@ -5,6 +5,8 @@ import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { promptSignIn } from '@/auth/signInPrompt';
+import { useI18n } from '@/i18n';
 import { useMusicDownloads, type MusicDownload } from '@/music/MusicDownloadsProvider';
 import { MusicMiniPlayer } from '@/music/player/MusicMiniPlayer';
 import { fileQualityFor, musicImage, musicSource, normalizeMusicQuality, type MusicFileQuality } from '@/music/quality';
@@ -97,6 +99,9 @@ interface Loaded {
 export function MusicPlayerProvider({ children }: React.PropsWithChildren) {
   const { account } = useAuth();
   const { getDownload } = useMusicDownloads();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const [queue, setQueue] = useState<MusicTrack[]>([]);
   const [index, setIndex] = useState(0);
@@ -212,6 +217,7 @@ export function MusicPlayerProvider({ children }: React.PropsWithChildren) {
         loadedRef.current = null;
         setNowPlaying(null);
         player.pause();
+        if (track.sign_in_required && options.autoplay) promptSignIn(tRef.current, 'listen');
         return;
       }
       uri = source.url;
