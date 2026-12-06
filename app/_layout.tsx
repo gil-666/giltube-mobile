@@ -97,7 +97,6 @@ function ThemedNavigator() {
         <Stack.Screen name="video/[id]" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="live/[channelId]" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="channel/[id]" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="gilflix/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="gilflix/movies" options={{ animation: 'none' }} />
         <Stack.Screen name="gilflix/series" options={{ animation: 'none' }} />
         <Stack.Screen name="movies/index" options={{ animation: 'none' }} />

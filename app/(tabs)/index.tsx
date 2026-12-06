@@ -13,6 +13,7 @@ import { giltubeAPI } from '@/api/giltube';
 import { useAuth } from '@/auth/AuthProvider';
 import { Brand } from '@/components/Brand';
 import { PressableScale } from '@/components/PressableScale';
+import { ProfileButton } from '@/components/ProfileButton';
 import { SectionRail } from '@/components/SectionRail';
 import { CatalogRail } from '@/components/StreamingCatalog';
 import { LiveStreamRail } from '@/live/LiveStreamCard';
@@ -74,7 +75,7 @@ export default function HomeScreen() {
   const progressByVideoID = useMemo(() => { const values: Record<string, number> = {}; const add = (videoID: string, item?: import('@/types/api').WatchProgress) => { if (!item || item.completed || item.duration_seconds <= 0 || item.position_seconds <= 5) return; const percent = item.position_seconds / item.duration_seconds * 100; if (percent < 90) values[videoID] = percent; }; Object.entries(progress.data?.progress || {}).forEach(([videoID, item]) => add(videoID, item)); (recent.data?.items || []).forEach((item) => add(item.video.id, item.progress)); return values; }, [progress.data?.progress, recent.data?.items]);
 
   return (
-    <View style={styles.screen}><BlurView intensity={48} tint="dark" experimentalBlurMethod="dimezisBlurView" style={[styles.header, { height: insets.top + 62, paddingTop: insets.top }]}><Brand compact /><PressableScale accessibilityLabel={t('Notifications')} onPress={() => router.push(signedIn ? '/notifications' : '/login')} style={[styles.headerButton, styles.notificationButton]}><Ionicons name="notifications-outline" color={colors.white} size={23} />{!!unread.data?.unread_count && <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unread.data.unread_count > 99 ? '99+' : unread.data.unread_count}</Text></View>}</PressableScale><PressableScale accessibilityLabel={t('Search')} onPress={() => router.push('/(tabs)/search')} style={styles.headerButton}><Ionicons name="search" color={colors.white} size={22} /></PressableScale></BlurView><ScrollView
+    <View style={styles.screen}><BlurView intensity={48} tint="dark" experimentalBlurMethod="dimezisBlurView" style={[styles.header, { height: insets.top + 62, paddingTop: insets.top }]}><Brand compact /><PressableScale accessibilityLabel={t('Notifications')} onPress={() => router.push(signedIn ? '/notifications' : '/login')} style={[styles.headerButton, styles.notificationButton]}><Ionicons name="notifications-outline" color={colors.white} size={23} />{!!unread.data?.unread_count && <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unread.data.unread_count > 99 ? '99+' : unread.data.unread_count}</Text></View>}</PressableScale><PressableScale accessibilityLabel={t('Search')} onPress={() => router.push('/(tabs)/search')} style={styles.headerButton}><Ionicons name="search" color={colors.white} size={22} /></PressableScale><ProfileButton color={colors.white} style={styles.profileButton} /></BlurView><ScrollView
       style={styles.screen}
       contentContainerStyle={{ paddingBottom: insets.bottom + 104 }}
       refreshControl={<RefreshControl refreshing={home.isRefetching || featured.isRefetching || live.isRefetching || movies.isRefetching || series.isRefetching} onRefresh={() => { void home.refetch(); void featured.refetch(); void live.refetch(); void movies.refetch(); void series.refetch(); void queryClient.invalidateQueries({ queryKey: ['promotions'] }); }} tintColor={colors.accentBright} />}
@@ -132,7 +133,7 @@ export default function HomeScreen() {
 const useStyles = makeStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.screen },
   header: { position: 'absolute', zIndex: 10, top: 0, left: 0, right: 0, overflow: 'hidden', paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,.38)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,.16)' },
-  headerButton: { width: 44, height: 44, marginLeft: 8, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.08)' }, notificationButton: { marginLeft: 'auto' }, notificationBadge: { position: 'absolute', right: 2, top: 2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentBright }, notificationBadgeText: { color: colors.onAccent, fontSize: 8, fontWeight: '900' },
+  headerButton: { width: 44, height: 44, marginLeft: 8, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,.08)' }, notificationButton: { marginLeft: 'auto' }, profileButton: { marginLeft: 4 }, notificationBadge: { position: 'absolute', right: 2, top: 2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentBright }, notificationBadgeText: { color: colors.onAccent, fontSize: 8, fontWeight: '900' },
   loader: { marginTop: 180 },
   hero: { height: 530, backgroundColor: colors.surface },
   heroContent: { position: 'absolute', left: 20, right: 28, bottom: 32 },

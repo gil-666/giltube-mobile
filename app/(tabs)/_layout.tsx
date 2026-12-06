@@ -57,6 +57,8 @@ export default function TabLayout() {
 
   return <>
     <Tabs
+      // Back from You (off the bar) returns to the tab it was opened from.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.text,
@@ -67,14 +69,16 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('Home'), tabBarIcon: icon('home') }} />
-      {/* Off the bar so Create stays centred; opened from the You tab. */}
+      {/* Off the bar so Create stays centred; opened from the You screen. */}
       <Tabs.Screen name="subscriptions" options={{ href: null, title: t('Subs') }} />
       <Tabs.Screen name="geels" options={{ title: t('Geels'), tabBarIcon: icon('phone-portrait'), tabBarStyle: geelsTabBar }} />
       <Tabs.Screen name="create" listeners={{ tabPress: (event) => { event.preventDefault(); openCreate(); } }} options={{ title: t('Create'), tabBarIcon: CreateIcon, tabBarLabelStyle: styles.createLabel }} />
+      <Tabs.Screen name="gilflix" options={{ title: 'GilFlix', tabBarIcon: icon('film') }} />
       <Tabs.Screen name="music" options={{ title: t('Music'), tabBarIcon: icon('musical-notes') }} />
       {/* Off the bar (reached from You > Playlists and downloads) so Geels fits. */}
       <Tabs.Screen name="library" options={{ href: null, title: t('Library') }} />
-      <Tabs.Screen name="profile" options={{ title: t('You'), tabBarIcon: icon('person-circle') }} />
+      {/* Off the bar: opened from the avatar at the top right of each tab. */}
+      <Tabs.Screen name="profile" options={{ href: null, title: t('You') }} />
       <Tabs.Screen name="search" options={{ href: null }} />
     </Tabs>
     <SwipeSheet visible={createOpen} title={t('Create')} onClose={() => setCreateOpen(false)}>

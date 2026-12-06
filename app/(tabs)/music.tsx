@@ -21,6 +21,7 @@ import { useMusicDownloads } from '@/music/MusicDownloadsProvider';
 import { useMusicPlayer } from '@/music/MusicPlayerProvider';
 import { musicImage } from '@/music/quality';
 import { useMiniPlayerLayout } from '@/player/miniPlayerLayout';
+import { ProfileButton } from '@/components/ProfileButton';
 import { colors, makeStyles, radii, withAlpha } from '@/theme/tokens';
 import { useSiteTheme } from '@/theme/ThemeProvider';
 import type { MusicArtist, MusicRelease } from '@/types/api';
@@ -57,6 +58,7 @@ export default function MusicHomeScreen() {
       <View style={styles.headerActions}>
         <MusicIconButton icon="arrow-down-circle-outline" label={t('Music downloads')} onPress={() => router.push('/music/downloads')} />
         <MusicIconButton icon="search" label={t('Search music')} onPress={() => router.push('/music/search')} />
+        <ProfileButton />
       </View>
     </View>
     <ScrollView
@@ -165,7 +167,7 @@ const useStyles = makeStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.screen },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
   logo: { width: 124, height: 37 },
-  headerActions: { flexDirection: 'row', gap: 8 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hero: { alignItems: 'center', overflow: 'hidden', paddingTop: 26, paddingBottom: 26, paddingHorizontal: 24, marginTop: 8 },
   heroCoverShadow: { borderRadius: radii.lg, shadowColor: colors.black, shadowOpacity: 0.5, shadowRadius: 22, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
   heroKicker: { color: colors.accentBright, fontSize: 11, fontWeight: '900', letterSpacing: 1.8, marginTop: 22 },
