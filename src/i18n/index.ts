@@ -7,6 +7,7 @@ import { adminEsMX } from './admin';
 import { musicEsMX } from './music';
 import { musicPlayerEsMX } from './musicPlayer';
 import { playerEsMX } from './player';
+import { wrappedEsMX } from './wrapped';
 
 export type SupportedLocale = 'en-US' | 'es-MX';
 type Values = Record<string, string | number>;
@@ -47,7 +48,7 @@ export function useI18n() {
   const { settings } = useAppSettings();
   const locale = useMemo<SupportedLocale>(() => settings.language === 'system' ? systemLocale() : settings.language, [settings.language]);
   const t = useCallback((source: string, values?: Values) => {
-    let result = locale === 'es-MX' ? esMX[source] || adminEsMX[source] || musicEsMX[source] || musicPlayerEsMX[source] || playerEsMX[source] || source : source;
+    let result = locale === 'es-MX' ? esMX[source] || adminEsMX[source] || musicEsMX[source] || musicPlayerEsMX[source] || playerEsMX[source] || wrappedEsMX[source] || source : source;
     if (values) Object.entries(values).forEach(([key, value]) => { result = result.replaceAll(`{${key}}`, String(value)); });
     return result;
   }, [locale]);

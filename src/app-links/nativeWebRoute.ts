@@ -26,6 +26,7 @@ const nativeStaticPaths = new Set([
   '/themes',
   '/upload',
   '/watch-parties',
+  '/wrapped',
 ]);
 
 const nativeDynamicPaths = [

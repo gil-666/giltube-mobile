@@ -13,6 +13,7 @@ import { useActiveChannel } from '@/channels/ChannelProvider';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeSheet } from '@/components/SwipeSheet';
 import { useI18n } from '@/i18n';
+import { wrappedAPI } from '@/wrapped/api';
 import { colors, makeStyles, radii } from '@/theme/tokens';
 import { resolveMediaURL } from '@/utils/media';
 import { openGilTubeWeb } from '@/utils/web';
@@ -24,6 +25,7 @@ export default function ProfileScreen() {
   const { t } = useI18n();
   const web = (path: string) => void openGilTubeWeb(path).catch((error) => Alert.alert(t('Could not open GilTube web'), error instanceof Error ? error.message : t('Please try again.')));
   const unread = useQuery({ queryKey: ['notification-count'], queryFn: giltubeAPI.unreadNotifications, enabled: !guest, refetchInterval: 60_000 });
+  const wrapped = useQuery({ queryKey: ['wrapped-status', account?.id], queryFn: wrappedAPI.status, enabled: !guest, staleTime: 10 * 60_000 });
   const initial = (activeChannel?.name || account?.username || 'G').charAt(0).toUpperCase();
   return <ScrollView style={styles.screen} contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 110 }}>
     <View style={styles.headingRow}><PressableScale accessibilityLabel={t('Back')} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} style={styles.back}><Ionicons name="chevron-back" color={colors.text} size={24} /></PressableScale><Text style={styles.heading}>{t('You')}</Text></View>
@@ -31,6 +33,7 @@ export default function ProfileScreen() {
     {guest ? <><Text style={styles.guestNote}>{t('Sign in only when you want synced history, comments, subscriptions, notifications, or playlists.')}</Text><PressableScale onPress={() => router.push('/login')} style={styles.signIn}><Text style={styles.signInText}>{t('Sign in with GILid')}</Text></PressableScale></> : <>
       <Text style={styles.section}>{t('YOUR GILTUBE')}</Text>
       <Menu icon="swap-horizontal-outline" label={t('Switch channel')} onPress={() => setChannelOpen(true)} />
+      {wrapped.data && (wrapped.data.open || wrapped.data.preview) && <Menu icon="gift-outline" label={t(wrapped.data.open ? 'GilTube Wrapped {year}' : 'GilTube Wrapped {year} (preview)', { year: wrapped.data.year })} onPress={() => router.push('/wrapped')} />}
       <Menu icon="notifications-outline" label={t('Notifications')} badge={unread.data?.unread_count} onPress={() => router.push('/notifications')} />
       <Menu icon="options-outline" label={t('Notification preferences')} onPress={() => router.push('/notification-settings')} />
       <Menu icon="people-circle-outline" label={t('Watch parties')} onPress={() => router.push('/watch-parties')} />

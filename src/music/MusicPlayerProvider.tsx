@@ -4,6 +4,7 @@ import { router, usePathname } from 'expo-router';
 import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getAPISession } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { promptSignIn } from '@/auth/signInPrompt';
 import { useI18n } from '@/i18n';
@@ -13,6 +14,8 @@ import { fileQualityFor, musicImage, musicSource, normalizeMusicQuality, type Mu
 import { claimMediaFocus, currentMediaFocus, onMediaFocusChange, releaseMediaFocus } from '@/player/mediaFocus';
 import type { MusicTrack } from '@/types/api';
 import { trackArtistCredit } from '@/music/components/format';
+import { wrappedAPI } from '@/wrapped/api';
+import { createListenTracker } from '@/wrapped/listenTracker';
 
 // GilTube Music playback: one audio-only expo-video player (no VideoView) with
 // background playback and the system now-playing notification. Mirrors the
@@ -98,6 +101,10 @@ interface Loaded {
 
 export function MusicPlayerProvider({ children }: React.PropsWithChildren) {
   const { account } = useAuth();
+  // Wrapped: one listen per play, after 30 seconds of real playback.
+  const listenTrackerRef = useRef(createListenTracker((trackID, seconds) => {
+    if (getAPISession()) void wrappedAPI.recordListen(trackID, seconds).catch(() => undefined);
+  }));
   const { getDownload } = useMusicDownloads();
   const { t } = useI18n();
   const tRef = useRef(t);
@@ -352,6 +359,7 @@ export function MusicPlayerProvider({ children }: React.PropsWithChildren) {
 
   useEffect(() => {
     const ended = player.addListener('playToEnd', () => {
+      listenTrackerRef.current.ended();
       if (repeatRef.current === 'one') {
         player.currentTime = 0;
         commitPosition(0);
@@ -363,6 +371,7 @@ export function MusicPlayerProvider({ children }: React.PropsWithChildren) {
     const time = player.addListener('timeUpdate', ({ currentTime }) => {
       if (!loadedRef.current) return;
       positionRef.current = currentTime;
+      listenTrackerRef.current.update(queueRef.current[indexRef.current]?.id, currentTime, player.duration);
       setPosition(currentTime);
       if (player.duration > 0) setDuration(player.duration);
       if (player.playing && Date.now() - lastSaveRef.current > SAVE_INTERVAL_MS) save();
