@@ -14,6 +14,7 @@ import type { Promotion } from '@/types/api';
 import { resolveMediaURL } from '@/utils/media';
 
 import { PersonaPromoBanner } from './PersonaPromoBanner';
+import { WrappedPromoBanner } from './WrappedPromoBanner';
 import { localizePromotion } from '@/utils/titleLogo';
 
 /** Same height as a catalog poster card (146x218 poster and its caption). */
@@ -179,6 +180,7 @@ export function PromoBanner({ promo }: { promo: Promotion }) {
   };
 
   if (promo.scene === 'persona3') return <PersonaPromoBanner promo={promo} width={width} height={height} />;
+  if (promo.scene === 'wrapped') return <WrappedPromoBanner promo={promo} width={width} height={height} />;
 
   return (
     <PressableScale onPress={open} accessibilityRole="link" accessibilityLabel={[promo.cta_label || t('Play now'), promo.title, promo.badge].filter(Boolean).join(' · ')} style={[styles.banner, { height, shadowColor: theme.accent }]}>
