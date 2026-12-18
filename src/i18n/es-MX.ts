@@ -844,4 +844,7 @@ export const esMX: Record<string, string> = {
   ,"Movies, series and music on GilTube are for registered users. Sign in or create a free account to keep watching.": "Las películas, series y música de GilTube son para usuarios registrados. Inicia sesión o crea una cuenta gratis para seguir viendo."
   ,"GilTube Music is for registered users. Sign in or create a free account to listen.": "GilTube Music es para usuarios registrados. Inicia sesión o crea una cuenta gratis para escuchar."
   ,"MEMBERS ONLY": "SOLO PARA MIEMBROS"
+  ,"ABOUT": "ACERCA DE"
+  ,"Privacy policy": "Política de privacidad"
+  ,"What GilTube collects and how it is used": "Qué recopila GilTube y cómo se usa"
 };

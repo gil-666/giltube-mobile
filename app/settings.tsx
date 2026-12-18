@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, AppState, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getAppLinkApprovalState, openAppLinkSettings, type AppLinkApprovalState } from '@/app-links/androidAppLinks';
@@ -15,7 +15,7 @@ import { deviceSupportsHDR } from '../modules/giltube-hdr';
 export default function SettingsScreen() {
   const styles = useStyles();
   const insets = useSafeAreaInsets(); const { status } = useAuth(); const { settings, update, reset } = useAppSettings();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [linkApproval, setLinkApproval] = useState<AppLinkApprovalState>('unknown');
   const toggle = (key: keyof Pick<AppSettings, 'pipEnabled' | 'backgroundPlayback' | 'resumePlayback' | 'hdrEnabled' | 'styledSubtitles'>) => void update({ [key]: !settings[key] });
   const hdrSupported = useMemo(() => deviceSupportsHDR(), []);
@@ -41,6 +41,8 @@ export default function SettingsScreen() {
     {Platform.OS === 'android' && <Toggle icon="brush-outline" title={t('Styled subtitles')} subtitle={t('Show anime-style subtitles with their original fonts, karaoke and signs')} value={settings.styledSubtitles} onChange={() => toggle('styledSubtitles')} />}
     <PressableScale onPress={() => status === 'signedIn' ? router.push('/playback-settings') : router.push('/login')} style={styles.link}><View style={styles.icon}><Ionicons name="language-outline" color={colors.text} size={21} /></View><View style={styles.copy}><Text style={styles.title}>{t('Playback languages')}</Text><Text style={styles.help}>{status === 'signedIn' ? t('Audio and caption preferences sync with desktop') : t('Sign in to sync language preferences')}</Text></View><Ionicons name="chevron-forward" color={colors.textDim} size={18} /></PressableScale>
     {Platform.OS === 'android' && <><Text style={styles.section}>{t('LINKS')}</Text><PressableScale onPress={() => void openAppLinkSettings().catch(() => Alert.alert(t('Could not open settings'), t('Open GilTube in Android Settings, then choose Open by default.')))} style={styles.link}><View style={styles.icon}><Ionicons name="link-outline" color={colors.text} size={21} /></View><View style={styles.copy}><Text style={styles.title}>{t('Open supported links')}</Text><Text style={styles.help}>{linkApproval === 'approved' ? t('Enabled for giltube.gilservers.com') : linkApproval === 'unapproved' ? t('Needs setup — links currently open in the browser') : t('Manage giltube.gilservers.com in Android settings')}</Text></View><Ionicons name={linkApproval === 'approved' ? 'checkmark-circle' : 'chevron-forward'} color={linkApproval === 'approved' ? colors.gilid : colors.textDim} size={19} /></PressableScale></>}
+    <Text style={styles.section}>{t('ABOUT')}</Text>
+    <PressableScale onPress={() => void Linking.openURL(locale === 'es-MX' ? 'https://giltube.gilservers.com/es/privacy' : 'https://giltube.gilservers.com/privacy')} style={styles.link}><View style={styles.icon}><Ionicons name="shield-checkmark-outline" color={colors.text} size={21} /></View><View style={styles.copy}><Text style={styles.title}>{t('Privacy policy')}</Text><Text style={styles.help}>{t('What GilTube collects and how it is used')}</Text></View><Ionicons name="open-outline" color={colors.textDim} size={18} /></PressableScale>
     <Text style={styles.section}>{t('RESET')}</Text>
     <PressableScale onPress={() => Alert.alert(t('Reset app settings?'), t('Playback behavior will return to the defaults.'), [{ text: t('Cancel'), style: 'cancel' }, { text: t('Reset'), style: 'destructive', onPress: () => void reset() }])} style={styles.reset}><Ionicons name="refresh-outline" color={colors.accentBright} size={19} /><Text style={styles.resetText}>{t('Restore defaults')}</Text></PressableScale>
   </ScrollView>;
