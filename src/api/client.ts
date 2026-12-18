@@ -31,6 +31,12 @@ export function localizedPath(path: string) {
   return `${path}${path.includes('?') ? '&' : '?'}lang=${contentLanguage}`;
 }
 
+function looksLikeHTML(text: string, response: Response) {
+  if (response.headers.get('cf-mitigated')) return true;
+  if ((response.headers.get('content-type') || '').includes('text/html')) return true;
+  return /^\s*<(!doctype|html|head|body|\?xml)/i.test(text);
+}
+
 export async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
@@ -41,7 +47,13 @@ export async function authenticatedFetch(path: string, init: RequestInit = {}): 
   if (!response.ok) {
     const payload = await response.clone().json().catch(() => null);
     const text = payload ? '' : await response.clone().text().catch(() => '');
-    throw new APIError(payload?.error || text || `GilTube request failed (${response.status})`, response.status);
+    // A proxy, firewall or bot challenge (e.g. Cloudflare's "Just a moment...")
+    // answers with an HTML page; never show its markup to the user.
+    const readable = text && !looksLikeHTML(text, response) ? text.slice(0, 300) : '';
+    throw new APIError(payload?.error || readable || "GilTube couldn't reach its servers. Check your connection and try again.", response.status);
+  }
+  if (looksLikeHTML('', response)) {
+    throw new APIError("GilTube couldn't reach its servers. Check your connection and try again.", 502);
   }
   return response;
 }

@@ -847,4 +847,5 @@ export const esMX: Record<string, string> = {
   ,"ABOUT": "ACERCA DE"
   ,"Privacy policy": "Política de privacidad"
   ,"What GilTube collects and how it is used": "Qué recopila GilTube y cómo se usa"
+  ,"GilTube couldn't reach its servers. Check your connection and try again.": "GilTube no pudo conectarse con sus servidores. Revisa tu conexión e inténtalo de nuevo."
 };

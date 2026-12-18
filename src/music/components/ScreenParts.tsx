@@ -37,7 +37,7 @@ export function MusicState({ kind, title, body, onRetry }: { kind: 'loading' | '
   return <View style={styles.state}>
     <View style={styles.stateIcon}><Ionicons name={kind === 'error' ? 'cloud-offline-outline' : 'musical-notes-outline'} size={28} color={colors.accentBright} /></View>
     {!!title && <Text style={styles.stateTitle}>{title}</Text>}
-    {!!body && <Text style={styles.stateBody}>{body}</Text>}
+    {!!body && <Text style={styles.stateBody}>{t(body)}</Text>}
     {!!onRetry && <PressableScale onPress={onRetry} style={styles.retry}><Text style={styles.retryText}>{t('Try again')}</Text></PressableScale>}
   </View>;
 }

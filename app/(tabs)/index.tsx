@@ -84,7 +84,7 @@ export default function HomeScreen() {
       {home.isError && !featuredItems.length && (
         <View style={styles.errorCard}>
           <Text style={styles.errorTitle}>{t('Couldn’t load your feed')}</Text>
-          <Text style={styles.errorBody}>{home.error.message}</Text>
+          <Text style={styles.errorBody}>{t(home.error.message)}</Text>
         </View>
       )}
 
