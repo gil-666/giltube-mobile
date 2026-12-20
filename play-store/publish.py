@@ -19,6 +19,12 @@ Usage:
       --notes NOTES_JSON TRACK [TRACK ...]
       Release an already uploaded build on more tracks (no upload).
 
+  --alongside (release and promote): add the build to each track's current
+      completed release instead of replacing it, keeping the version codes
+      already there and any draft releases. Used for the TV build
+      (giltube-tv, leanback-only, version codes from 100001), which ships next
+      to the phone build on the same tracks.
+
 Tracks: `internal`, `alpha` (closed testing, the original testers' email
 list) and "Public beta" (closed testing for people who sign up on the
 website's Download app page; testers are a Google Group). Release to all
@@ -102,7 +108,21 @@ def list_tracks(tok):
         call(tok, "DELETE", f"{API}/edits/{edit}")
 
 
-def release(tok, aab, symbols, version_code, name, notes, tracks):
+def track_release(tok, edit, track, version_code, name, notes, alongside):
+    """The releases to PUT on track: just the new one, or (alongside) the new
+    build merged into the current completed release, other releases kept."""
+    new_release = {"name": name, "versionCodes": [str(version_code)], "status": "completed", "releaseNotes": notes}
+    if not alongside:
+        return [new_release]
+    current = call(tok, "GET", f"{API}/edits/{edit}/tracks/{urllib.parse.quote(track)}").get("releases", [])
+    completed = [item for item in current if item.get("status") == "completed"]
+    others = [item for item in current if item.get("status") != "completed"]
+    codes = [code for item in completed for code in item.get("versionCodes", []) if code != str(version_code)]
+    new_release["versionCodes"] = codes + [str(version_code)]
+    return others + [new_release]
+
+
+def release(tok, aab, symbols, version_code, name, notes, tracks, alongside=False):
     edit = call(tok, "POST", f"{API}/edits", {})["id"]
     print("edit", edit)
     bundle = call(tok, "POST", f"{UPLOAD}/edits/{edit}/bundles?uploadType=media",
@@ -116,19 +136,19 @@ def release(tok, aab, symbols, version_code, name, notes, tracks):
              data=read_bytes(symbols), content_type="application/octet-stream")
         print("uploaded native debug symbols")
     for track in tracks:
-        new_release = {"name": name, "versionCodes": [str(version_code)], "status": "completed", "releaseNotes": notes}
-        updated = call(tok, "PUT", f"{API}/edits/{edit}/tracks/{urllib.parse.quote(track)}", {"track": track, "releases": [new_release]})
+        releases = track_release(tok, edit, track, version_code, name, notes, alongside)
+        updated = call(tok, "PUT", f"{API}/edits/{edit}/tracks/{urllib.parse.quote(track)}", {"track": track, "releases": releases})
         print("track", track, "->", json.dumps(updated.get("releases"), ensure_ascii=False))
     committed = call(tok, "POST", f"{API}/edits/{edit}:commit")
     print("committed edit", committed.get("id"))
 
 
-def promote(tok, version_code, name, notes, tracks):
+def promote(tok, version_code, name, notes, tracks, alongside=False):
     edit = call(tok, "POST", f"{API}/edits", {})["id"]
     print("edit", edit)
     for track in tracks:
-        new_release = {"name": name, "versionCodes": [str(version_code)], "status": "completed", "releaseNotes": notes}
-        updated = call(tok, "PUT", f"{API}/edits/{edit}/tracks/{urllib.parse.quote(track)}", {"track": track, "releases": [new_release]})
+        releases = track_release(tok, edit, track, version_code, name, notes, alongside)
+        updated = call(tok, "PUT", f"{API}/edits/{edit}/tracks/{urllib.parse.quote(track)}", {"track": track, "releases": releases})
         print("track", track, "->", json.dumps(updated.get("releases"), ensure_ascii=False))
     committed = call(tok, "POST", f"{API}/edits/{edit}:commit")
     print("committed edit", committed.get("id"))
@@ -144,11 +164,13 @@ def main():
     rel.add_argument("--name", required=True, help='release name, e.g. "0.9.38 (52)"')
     rel.add_argument("--notes", required=True, help="release notes JSON file")
     rel.add_argument("--symbols", help="native debug symbols zip for this build")
+    rel.add_argument("--alongside", action="store_true", help="add to each track's current release (TV build)")
     rel.add_argument("tracks", nargs="+", help='e.g. internal alpha "Public beta"')
     pro = commands.add_parser("promote", help="release an uploaded build on more tracks")
     pro.add_argument("--version-code", required=True, type=int)
     pro.add_argument("--name", required=True)
     pro.add_argument("--notes", required=True)
+    pro.add_argument("--alongside", action="store_true")
     pro.add_argument("tracks", nargs="+")
     args = parser.parse_args()
 
@@ -157,11 +179,11 @@ def main():
         list_tracks(tok)
     elif args.command == "promote":
         with open(args.notes, encoding="utf-8") as f:
-            promote(tok, args.version_code, args.name, json.load(f), args.tracks)
+            promote(tok, args.version_code, args.name, json.load(f), args.tracks, args.alongside)
     else:
         with open(args.notes, encoding="utf-8") as f:
             notes = json.load(f)
-        release(tok, args.aab, args.symbols, args.version_code, args.name, notes, args.tracks)
+        release(tok, args.aab, args.symbols, args.version_code, args.name, notes, args.tracks, args.alongside)
 
 
 if __name__ == "__main__":
