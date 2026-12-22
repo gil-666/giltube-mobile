@@ -11,7 +11,7 @@ import type { RelatedMedia, Video } from '@/types/api';
 import { resolveMediaURL } from '@/utils/media';
 import { openVideo } from '@/player/navigation';
 
-export function VideoCard({ video, index = 0, progress = 0 }: { video: Video; index?: number; progress?: number }) {
+export function VideoCard({ video, index = 0, progress = 0, width }: { video: Video; index?: number; progress?: number; width?: number }) {
   const styles = useStyles();
   const { t, compactNumber } = useI18n();
   // From a watch screen this replaces it: only one watch screen exists.
@@ -23,9 +23,9 @@ export function VideoCard({ video, index = 0, progress = 0 }: { video: Video; in
         accessibilityRole="button"
         accessibilityLabel={`${t('Play')} ${video.title}`}
         onPress={open}
-        style={styles.card}
+        style={[styles.card, !!width && { width }]}
       >
-        <View style={styles.imageWrap}><Image source={resolveMediaURL(video.thumbnail_url)} style={styles.image} contentFit="cover" transition={180} cachePolicy="memory-disk" />{video.geel && <View style={styles.geelBadge}><Ionicons name="phone-portrait" size={11} color="#ffffff" /><Text style={styles.kindBadgeText}>{t('Geels')}</Text></View>}{progress > 0 && <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, progress))}%` }]} /></View>}</View>
+        <View style={[styles.imageWrap, !!width && { width }]}><Image source={resolveMediaURL(video.thumbnail_url)} style={styles.image} contentFit="cover" transition={180} cachePolicy="memory-disk" />{video.geel && <View style={styles.geelBadge}><Ionicons name="phone-portrait" size={11} color="#ffffff" /><Text style={styles.kindBadgeText}>{t('Geels')}</Text></View>}{progress > 0 && <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, progress))}%` }]} /></View>}</View>
         <Text numberOfLines={2} style={styles.title}>{video.title}</Text>
         <View style={styles.metaRow}><Text numberOfLines={1} style={styles.channel}>{video.channel?.name || 'GilTube'}</Text>{video.channel?.verified && <Ionicons name="checkmark-circle" color={colors.text} size={13} />}<Text style={styles.meta}>· {compactNumber(video.views)} {t(video.views === 1 ? 'view' : 'views')}</Text></View>
       </PressableScale>
@@ -34,7 +34,7 @@ export function VideoCard({ video, index = 0, progress = 0 }: { video: Video; in
 }
 
 // A movie or a whole series in a video rail; opens its detail screen.
-export function RelatedMediaCard({ media, index = 0 }: { media: RelatedMedia; index?: number }) {
+export function RelatedMediaCard({ media, index = 0, width }: { media: RelatedMedia; index?: number; width?: number }) {
   const styles = useStyles();
   const { t } = useI18n();
   const isSeries = media.kind === 'series';
@@ -46,8 +46,8 @@ export function RelatedMediaCard({ media, index = 0 }: { media: RelatedMedia; in
   const meta = [detail, media.content_rating?.rating].filter(Boolean).join(' · ');
   return (
     <Animated.View entering={FadeInRight.delay(Math.min(index, 6) * 55).duration(360)}>
-      <PressableScale accessibilityRole="button" accessibilityLabel={media.title} onPress={open} style={styles.card}>
-        <View style={styles.imageWrap}><Image source={resolveMediaURL(media.backdrop_url || media.poster_url)} style={styles.image} contentFit="cover" transition={180} cachePolicy="memory-disk" /><View style={styles.kindBadge}><Text style={styles.kindBadgeText}>{t(isSeries ? 'Series' : 'Movie')}</Text></View></View>
+      <PressableScale accessibilityRole="button" accessibilityLabel={media.title} onPress={open} style={[styles.card, !!width && { width }]}>
+        <View style={[styles.imageWrap, !!width && { width }]}><Image source={resolveMediaURL(media.backdrop_url || media.poster_url)} style={styles.image} contentFit="cover" transition={180} cachePolicy="memory-disk" /><View style={styles.kindBadge}><Text style={styles.kindBadgeText}>{t(isSeries ? 'Series' : 'Movie')}</Text></View></View>
         <Text numberOfLines={2} style={styles.title}>{media.title}</Text>
         {!!meta && <Text numberOfLines={1} style={[styles.meta, styles.mediaMeta]}>{meta}</Text>}
       </PressableScale>
@@ -67,5 +67,5 @@ const useStyles = makeStyles(() => ({
   },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(255,255,255,.25)' }, progressFill: { height: '100%', backgroundColor: colors.accentBright },
   title: { color: colors.text, fontSize: 15, lineHeight: 20, fontWeight: '700', marginTop: 10 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }, channel: { color: colors.textMuted, fontSize: 12, maxWidth: 140 }, meta: { color: colors.textMuted, fontSize: 12 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }, channel: { color: colors.textMuted, fontSize: 12, flexShrink: 1, maxWidth: 140 }, meta: { color: colors.textMuted, fontSize: 12 },
 }));

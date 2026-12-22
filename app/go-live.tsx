@@ -17,6 +17,7 @@ import { useActiveChannel } from '@/channels/ChannelProvider';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeSheet } from '@/components/SwipeSheet';
 import { useI18n } from '@/i18n';
+import { lockAppOrientation } from '@/layout/tablet';
 import { LiveChat } from '@/live/LiveChat';
 import { colors, makeStyles, radii, withAlpha } from '@/theme/tokens';
 import type { LiveChatMessage } from '@/types/api';
@@ -128,7 +129,7 @@ export default function GoLiveScreen() {
 
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-    return () => { void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP); };
+    return () => { void lockAppOrientation(); };
   }, []);
 
   useEffect(() => {

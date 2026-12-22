@@ -20,6 +20,7 @@ import { SwipeSheet } from '@/components/SwipeSheet';
 import { VerifiedBadge } from '@/components/VerifiedBadge';
 import { LiveChat } from '@/live/LiveChat';
 import { useI18n } from '@/i18n';
+import { IS_TABLET, lockAppOrientation } from '@/layout/tablet';
 import { usePlayer } from '@/player/PlayerProvider';
 import { colors, makeStyles, radii, withAlpha } from '@/theme/tokens';
 import { resolveMediaURL } from '@/utils/media';
@@ -50,7 +51,11 @@ export default function LiveScreen() {
   const isLive = !!live && (live.is_live || live.status === 'live');
   const pollQuery = useQuery({ queryKey: ['live-poll', channelId, activeChannelID], queryFn: () => giltubeAPI.livePoll(channelId, activeChannelID), enabled: !!channelId, refetchInterval: isLive ? 2_500 : 5_000 });
   const showingPlayer = activeLiveStream?.channel_id === channelId && mode === 'expanded';
-  const isFullscreen = showingPlayer && window.width > window.height;
+  // Tablets turn freely: fullscreen is the button's, and the inline player is
+  // capped so chat stays in view on a landscape tablet.
+  const [tabletFullscreen, setTabletFullscreen] = useState(false);
+  const isFullscreen = showingPlayer && (IS_TABLET ? tabletFullscreen : window.width > window.height);
+  const inlinePlayerWidth = IS_TABLET ? Math.min(window.width, Math.round((window.height - insets.top) * 0.58 * 16 / 9)) : window.width;
   const offsetFromLive = Math.abs(timeUpdate?.currentOffsetFromLive ?? player.currentOffsetFromLive ?? 0);
   const atLiveEdge = offsetFromLive < 8;
   const revealPlayerChrome = useCallback(() => {
@@ -116,15 +121,19 @@ export default function LiveScreen() {
   // Back always minimizes (portrait again if it was fullscreen); coming back
   // to this screen expands the stream it left playing.
   const minimizeAndLeave = useCallback(() => {
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    setTabletFullscreen(false);
+    void lockAppOrientation();
     minimize();
     if (router.canGoBack()) router.back(); else router.replace('/(tabs)');
-  }, [minimize]);
+  }, [minimize, setTabletFullscreen]);
   useFocusEffect(useCallback(() => {
     if (startedURLRef.current && activeChannelIDRef.current === channelId) expand();
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { minimizeAndLeave(); return true; });
+  }, [channelId, expand]));
+  useFocusEffect(useCallback(() => {
+    // On a tablet, back leaves fullscreen first.
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (tabletFullscreen) setTabletFullscreen(false); else minimizeAndLeave(); return true; });
     return () => subscription.remove();
-  }, [channelId, expand, minimizeAndLeave]));
+  }, [minimizeAndLeave, setTabletFullscreen, tabletFullscreen]));
 
   useEffect(() => {
     const streamID = live?.id || channelId;
@@ -146,7 +155,7 @@ export default function LiveScreen() {
   useEffect(() => {
     if (!isLive || !showingPlayer) return;
     void ScreenOrientation.unlockAsync();
-    return () => { void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP); };
+    return () => { void lockAppOrientation(); };
   }, [isLive, showingPlayer]);
 
   useEffect(() => {
@@ -174,7 +183,8 @@ export default function LiveScreen() {
 
   const toggleFullscreen = () => {
     revealPlayerChrome();
-    void ScreenOrientation.lockAsync(isFullscreen ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE);
+    if (IS_TABLET) setTabletFullscreen(!isFullscreen);
+    else void ScreenOrientation.lockAsync(isFullscreen ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE);
   };
   const togglePlayback = () => {
     if (playingChange?.isPlaying) player.pause(); else player.play();
@@ -187,15 +197,15 @@ export default function LiveScreen() {
     revealPlayerChrome();
   };
   const close = () => {
-    if (isFullscreen) { void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP); return; }
+    if (isFullscreen) { if (IS_TABLET) setTabletFullscreen(false); else void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP); return; }
     minimizeAndLeave();
   };
   const share = () => void Share.share({ title: live?.title || 'GilTube Live', message: `${live?.title || t('Watch live on GilTube')}\nhttps://giltube.gilservers.com/live/${channelId}`, url: `https://giltube.gilservers.com/live/${channelId}` });
 
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <StatusBar hidden={isFullscreen} />
-    <View style={[styles.player, isFullscreen ? styles.playerFullscreen : { marginTop: insets.top }]}>
-      {showingPlayer ? <VideoView player={player} onTouchStart={revealPlayerChrome} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" surfaceType="textureView" /> : <Image source={resolveMediaURL(live?.thumbnail_url || live?.channel?.avatar_url)} style={[StyleSheet.absoluteFill, !isLive && styles.offlineThumbnail]} contentFit="cover" />}
+    <View style={[styles.player, isFullscreen ? styles.playerFullscreen : { marginTop: insets.top, width: inlinePlayerWidth, alignSelf: 'center' }]}>
+      {showingPlayer ? <VideoView key={IS_TABLET ? `${isFullscreen ? 'full' : 'inline'}-${window.width > window.height ? 'land' : 'port'}` : undefined} player={player} onTouchStart={revealPlayerChrome} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" surfaceType="textureView" /> : <Image source={resolveMediaURL(live?.thumbnail_url || live?.channel?.avatar_url)} style={[StyleSheet.absoluteFill, !isLive && styles.offlineThumbnail]} contentFit="cover" />}
       {playerReleased && <PressableScale accessibilityLabel={t('Play live stream')} onPress={() => { if (live) void startLive(live); }} style={styles.releasedPlay}><Ionicons name="play" size={30} color={colors.white} /></PressableScale>}
       {(liveQuery.isLoading || playerLoading || statusChange?.status === 'loading') && <View style={styles.playerLoading}><ActivityIndicator color={colors.white} size="large" /></View>}
       {!!error && <View style={styles.playerLoading}><Ionicons name="alert-circle-outline" size={28} color={colors.accentBright} /><Text style={styles.errorText}>{error}</Text></View>}

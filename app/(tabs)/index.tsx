@@ -15,9 +15,11 @@ import { Brand } from '@/components/Brand';
 import { PressableScale } from '@/components/PressableScale';
 import { ProfileButton } from '@/components/ProfileButton';
 import { SectionRail } from '@/components/SectionRail';
+import { VideoGrid } from '@/components/VideoGrid';
 import { CatalogRail } from '@/components/StreamingCatalog';
 import { LiveStreamRail } from '@/live/LiveStreamCard';
 import { useI18n } from '@/i18n';
+import { useSidebarMode } from '@/layout/tablet';
 import { MusicPromoShelf } from '@/music/components/MusicPromoShelf';
 import { PromoSlot } from '@/promo/PromoBanner';
 import { openLive, openVideo } from '@/player/navigation';
@@ -26,7 +28,15 @@ import { resolveMediaURL } from '@/utils/media';
 
 export default function HomeScreen() {
   const styles = useStyles();
-	const { width } = useWindowDimensions();
+	const window = useWindowDimensions();
+  // Tablets: a sidebar beside this screen (app/(tabs)/_layout.tsx), a hero
+  // card instead of a full-bleed hero, and video grids instead of rails.
+  const sidebar = useSidebarMode();
+  const wide = sidebar.wide;
+  const [screenWidth, setScreenWidth] = useState(0);
+  const width = screenWidth || window.width;
+  const heroWidth = wide ? width - 36 : width;
+  const heroHeight = wide ? Math.round(Math.min(460, Math.max(320, heroWidth * 0.4))) : 530;
   const insets = useSafeAreaInsets();
   const { t, compactNumber } = useI18n();
   const { status } = useAuth(); const signedIn = status === 'signedIn';
@@ -43,17 +53,17 @@ export default function HomeScreen() {
   const hero = home.data?.recommended?.[0] || home.data?.trending?.[0] || home.data?.browse?.[0];
 	const featuredItems = featured.data?.items?.slice(0, 5) || [];
 	const openFeatured = (item: import('@/types/api').FeaturedContent) => { if (item.content_type === 'video') openVideo(item.content_id); else if (item.content_type === 'live') openLive(item.channel_id); else if (item.content_type === 'movie') router.push({ pathname: '/movies/[id]', params: { id: item.content_id } }); else router.push({ pathname: '/series/[id]', params: { id: item.content_id } }); };
-	const onFeaturedScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => setFeaturedIndex(Math.round(event.nativeEvent.contentOffset.x / Math.max(width, 1)));
+	const onFeaturedScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => setFeaturedIndex(Math.round(event.nativeEvent.contentOffset.x / Math.max(heroWidth, 1)));
 	const featuredMeta = (item: import('@/types/api').FeaturedContent) => item.is_live ? t('LIVE NOW') : item.scheduled_for ? `${t('Live')} ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(item.scheduled_for))}` : item.channel_name || 'GilTube';
 	useEffect(() => {
 		if (featuredItems.length < 2) return;
 		const timer = setInterval(() => {
 			const nextIndex = (featuredIndex + 1) % featuredItems.length;
-			featuredScrollRef.current?.scrollTo({ x: nextIndex * width, animated: true });
+			featuredScrollRef.current?.scrollTo({ x: nextIndex * heroWidth, animated: true });
 			setFeaturedIndex(nextIndex);
 		}, 7000);
 		return () => clearInterval(timer);
-	}, [featuredIndex, featuredItems.length, width]);
+	}, [featuredIndex, featuredItems.length, heroWidth]);
   const rails = useMemo(() => {
     const seen = new Set((recent.data?.items || []).map((item) => item.video.id));
     if (hero?.id) seen.add(hero.id);
@@ -74,10 +84,15 @@ export default function HomeScreen() {
   const progress = useQuery({ queryKey: ['watch-progress-map', feedVideoIDs.join(',')], queryFn: () => giltubeAPI.watchProgressMap(feedVideoIDs), enabled: signedIn && feedVideoIDs.length > 0 });
   const progressByVideoID = useMemo(() => { const values: Record<string, number> = {}; const add = (videoID: string, item?: import('@/types/api').WatchProgress) => { if (!item || item.completed || item.duration_seconds <= 0 || item.position_seconds <= 5) return; const percent = item.position_seconds / item.duration_seconds * 100; if (percent < 90) values[videoID] = percent; }; Object.entries(progress.data?.progress || {}).forEach(([videoID, item]) => add(videoID, item)); (recent.data?.items || []).forEach((item) => add(item.video.id, item.progress)); return values; }, [progress.data?.progress, recent.data?.items]);
 
+  // Rails on phones; on wide screens, grids (`rows` caps them until Show more).
+  const shelf = (title: string, videos: import('@/types/api').Video[], rows?: number, subtitle?: string) => wide
+    ? <VideoGrid title={title} subtitle={subtitle} videos={videos} width={width} rows={rows} progressByVideoID={progressByVideoID} />
+    : <SectionRail title={title} subtitle={subtitle} videos={videos} progressByVideoID={progressByVideoID} />;
+
   return (
-    <View style={styles.screen}><BlurView intensity={48} tint="dark" experimentalBlurMethod="dimezisBlurView" style={[styles.header, { height: insets.top + 62, paddingTop: insets.top }]}><Brand compact /><PressableScale accessibilityLabel={t('Notifications')} onPress={() => router.push(signedIn ? '/notifications' : '/login')} style={[styles.headerButton, styles.notificationButton]}><Ionicons name="notifications-outline" color={colors.white} size={23} />{!!unread.data?.unread_count && <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unread.data.unread_count > 99 ? '99+' : unread.data.unread_count}</Text></View>}</PressableScale><PressableScale accessibilityLabel={t('Search')} onPress={() => router.push('/(tabs)/search')} style={styles.headerButton}><Ionicons name="search" color={colors.white} size={22} /></PressableScale><ProfileButton color={colors.white} style={styles.profileButton} /></BlurView><ScrollView
+    <View style={styles.screen} onLayout={(event) => setScreenWidth(event.nativeEvent.layout.width)}><BlurView intensity={48} tint="dark" experimentalBlurMethod="dimezisBlurView" style={[styles.header, { height: insets.top + 62, paddingTop: insets.top }]}>{sidebar.mode !== 'full' && <Brand compact />}<PressableScale accessibilityLabel={t('Notifications')} onPress={() => router.push(signedIn ? '/notifications' : '/login')} style={[styles.headerButton, styles.notificationButton]}><Ionicons name="notifications-outline" color={colors.white} size={23} />{!!unread.data?.unread_count && <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unread.data.unread_count > 99 ? '99+' : unread.data.unread_count}</Text></View>}</PressableScale><PressableScale accessibilityLabel={t('Search')} onPress={() => router.push('/(tabs)/search')} style={styles.headerButton}><Ionicons name="search" color={colors.white} size={22} /></PressableScale><ProfileButton color={colors.white} style={styles.profileButton} /></BlurView><ScrollView
       style={styles.screen}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 104 }}
+      contentContainerStyle={{ paddingTop: wide ? insets.top + 74 : 0, paddingBottom: insets.bottom + 104 }}
       refreshControl={<RefreshControl refreshing={home.isRefetching || featured.isRefetching || live.isRefetching || movies.isRefetching || series.isRefetching} onRefresh={() => { void home.refetch(); void featured.refetch(); void live.refetch(); void movies.refetch(); void series.refetch(); void queryClient.invalidateQueries({ queryKey: ['promotions'] }); }} tintColor={colors.accentBright} />}
     >
       {home.isLoading && <ActivityIndicator style={styles.loader} color={colors.accentBright} size="large" />}
@@ -88,15 +103,15 @@ export default function HomeScreen() {
         </View>
       )}
 
-	  {!!featuredItems.length && <View style={styles.featuredShell}><ScrollView ref={featuredScrollRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onFeaturedScroll}>{featuredItems.map((item)=><Animated.View key={item.id} entering={FadeIn.duration(350)} style={[styles.hero,{width}]}><Image source={resolveMediaURL(item.image_url)} style={StyleSheet.absoluteFill} contentFit="cover" transition={250}/><LinearGradient colors={['transparent',withAlpha(colors.canvas,.48),colors.canvas]} locations={[.08,.5,1]} style={StyleSheet.absoluteFill}/><View style={styles.heroContent}><Text style={styles.heroBadge}>{item.header||t(item.content_type==='live'?'UPCOMING LIVE':item.content_type==='video'?'FEATURED':'NOW AVAILABLE')}</Text><Text numberOfLines={2} style={styles.heroTitle}>{item.title}</Text>{!!item.description&&<Text numberOfLines={3} style={styles.heroDescription}>{item.description}</Text>}<Text numberOfLines={1} style={styles.heroMeta}>{featuredMeta(item)}</Text><PressableScale onPress={()=>openFeatured(item)} style={styles.playButton}><Text style={styles.playButtonText}>{item.action_text}</Text></PressableScale></View></Animated.View>)}</ScrollView>{featuredItems.length>1&&<View style={styles.heroDots}>{featuredItems.map((item,index)=><View key={item.id} style={[styles.heroDot,index===featuredIndex&&styles.heroDotActive]}/>)}</View>}</View>}
+	  {!!featuredItems.length && <View style={[styles.featuredShell, { height: heroHeight }, wide && styles.heroCard]}><ScrollView ref={featuredScrollRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onFeaturedScroll}>{featuredItems.map((item)=><Animated.View key={item.id} entering={FadeIn.duration(350)} style={[styles.hero,{width:heroWidth,height:heroHeight}]}><Image source={resolveMediaURL(item.image_url)} style={StyleSheet.absoluteFill} contentFit="cover" transition={250}/><LinearGradient colors={['transparent',withAlpha(colors.canvas,.48),colors.canvas]} locations={[.08,.5,1]} style={StyleSheet.absoluteFill}/><View style={[styles.heroContent, wide && styles.heroContentWide]}><Text style={styles.heroBadge}>{item.header||t(item.content_type==='live'?'UPCOMING LIVE':item.content_type==='video'?'FEATURED':'NOW AVAILABLE')}</Text><Text numberOfLines={2} style={[styles.heroTitle, wide && styles.heroTitleWide]}>{item.title}</Text>{!!item.description&&<Text numberOfLines={3} style={styles.heroDescription}>{item.description}</Text>}<Text numberOfLines={1} style={styles.heroMeta}>{featuredMeta(item)}</Text><PressableScale onPress={()=>openFeatured(item)} style={styles.playButton}><Text style={styles.playButtonText}>{item.action_text}</Text></PressableScale></View></Animated.View>)}</ScrollView>{featuredItems.length>1&&<View style={styles.heroDots}>{featuredItems.map((item,index)=><View key={item.id} style={[styles.heroDot,index===featuredIndex&&styles.heroDotActive]}/>)}</View>}</View>}
 
       {!featuredItems.length && !!hero && (
-        <Animated.View entering={FadeIn.duration(500)} style={styles.hero}>
+        <Animated.View entering={FadeIn.duration(500)} style={[styles.hero, { height: heroHeight }, wide && styles.heroCard]}>
           <Image source={resolveMediaURL(hero.thumbnail_url)} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
           <LinearGradient colors={['transparent', withAlpha(colors.canvas, 0.42), colors.canvas]} locations={[0.1, 0.54, 1]} style={StyleSheet.absoluteFill} />
-          <Animated.View entering={FadeInDown.delay(140).duration(480)} style={styles.heroContent}>
+          <Animated.View entering={FadeInDown.delay(140).duration(480)} style={[styles.heroContent, wide && styles.heroContentWide]}>
             <Text style={styles.heroBadge}>{t(home.data?.personalized ? 'FOR YOU' : 'FEATURED')}</Text>
-            <Text numberOfLines={2} style={styles.heroTitle}>{hero.title}</Text>
+            <Text numberOfLines={2} style={[styles.heroTitle, wide && styles.heroTitleWide]}>{hero.title}</Text>
             <Text numberOfLines={1} style={styles.heroMeta}>{hero.channel?.name || 'GilTube'} · {compactNumber(hero.views || 0)} {t(hero.views === 1 ? 'view' : 'views')}</Text>
             <PressableScale onPress={() => openVideo(hero)} style={styles.playButton}>
               <Text style={styles.playButtonText}>{t('▶ Play now')}</Text>
@@ -112,18 +127,18 @@ export default function HomeScreen() {
           <PromoSlot placement="after-live" />
           {!!recent.data?.items.length && <SectionRail title={t('Continue watching')} subtitle={t('Pick up where you left off')} videos={recent.data.items.map((item) => item.video)} progressByVideoID={progressByVideoID} />}
           <PromoSlot placement="after-continue" />
-          <SectionRail title={t('Recommended')} subtitle={home.data.personalized ? t('Picked from what you watch') : undefined} videos={rails.recommended} progressByVideoID={progressByVideoID} />
+          {shelf(t('Recommended'), rails.recommended, 2, home.data.personalized ? t('Picked from what you watch') : undefined)}
           <MusicPromoShelf />
-          <SectionRail title={t('Trending now')} videos={rails.trending} progressByVideoID={progressByVideoID} />
-          <SectionRail title={t('Trusted channels')} videos={rails.trusted} progressByVideoID={progressByVideoID} />
+          {shelf(t('Trending now'), rails.trending, 1)}
+          {shelf(t('Trusted channels'), rails.trusted, 1)}
           <View style={styles.destinations}><PressableScale onPress={() => router.push('/gilflix')} style={styles.destination}><LinearGradient colors={[colors.accentDark, '#164e63', colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /><Text style={styles.destinationKicker}>GILTUBE</Text><Text style={styles.destinationTitle}>GilFlix</Text><Text style={styles.destinationMeta}>{t('Movies & series')}</Text></PressableScale></View>
           {!!movies.data?.movies.length && <CatalogRail title={t('Movies for tonight')} items={movies.data.movies.slice(0, 12)} kind="movie" />}
           <PromoSlot placement="after-movies" />
           {!!series.data?.series.length && <CatalogRail title={t('Binge-worthy series')} items={series.data.series.slice(0, 12)} kind="series" />}
           <PromoSlot placement="after-series" />
           <PromoSlot placement="before-videos" />
-          <SectionRail title={t('Fresh uploads')} videos={rails.fresh} progressByVideoID={progressByVideoID} />
-          <SectionRail title={t('Explore more')} videos={rails.browse} progressByVideoID={progressByVideoID} />
+          {shelf(t('Fresh uploads'), rails.fresh, 1)}
+          {shelf(t('Explore more'), rails.browse)}
         </>
       )}
     </ScrollView></View>
@@ -137,6 +152,9 @@ const useStyles = makeStyles(() => ({
   loader: { marginTop: 180 },
   hero: { height: 530, backgroundColor: colors.surface },
   heroContent: { position: 'absolute', left: 20, right: 28, bottom: 32 },
+  heroCard: { marginHorizontal: 18, overflow: 'hidden', borderRadius: radii.xl, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  heroContentWide: { left: 36, right: undefined, bottom: 36, maxWidth: 560 },
+  heroTitleWide: { fontSize: 42, lineHeight: 46 },
   heroBadge: { color: colors.accentBright, fontSize: 11, fontWeight: '900', letterSpacing: 1.8 },
   heroTitle: { color: colors.text, fontSize: 35, lineHeight: 38, fontWeight: '900', letterSpacing: -1.2, marginTop: 10 },
   heroMeta: { color: colors.textMuted, fontSize: 13, marginTop: 8 },

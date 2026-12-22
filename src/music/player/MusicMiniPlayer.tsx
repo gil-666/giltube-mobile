@@ -53,7 +53,7 @@ export function MusicMiniPlayer({ hidden }: { hidden: boolean }) {
   const progress = total > 0 ? Math.min(1, Math.max(0, position / total)) : 0;
 
   return (
-    <Animated.View entering={FadeInDown.duration(240)} exiting={FadeOutDown.duration(160)} style={[styles.wrap, { bottom: layout.bottom }]}>
+    <Animated.View entering={FadeInDown.duration(240)} exiting={FadeOutDown.duration(160)} style={[styles.wrap, layout.frame, { bottom: layout.bottom }]}>
       <GestureDetector gesture={gesture}>
         <Animated.View style={[styles.bar, swipeStyle]}>
           <Pressable
@@ -89,7 +89,7 @@ export function MusicMiniPlayer({ hidden }: { hidden: boolean }) {
 }
 
 const useStyles = makeStyles(() => ({
-  wrap: { position: 'absolute', zIndex: 100, left: 8, right: 8, height: MINI_PLAYER_HEIGHT },
+  wrap: { position: 'absolute', zIndex: 100, height: MINI_PLAYER_HEIGHT },
   bar: {
     flex: 1,
     flexDirection: 'row',

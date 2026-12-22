@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEvent } from 'expo';
 import { router, useNavigationContainerRef, usePathname } from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +12,7 @@ import { useActiveChannel } from '@/channels/ChannelProvider';
 import { PressableScale } from '@/components/PressableScale';
 import { useDownloads } from '@/downloads/DownloadProvider';
 import { useI18n } from '@/i18n';
+import { lockAppOrientation } from '@/layout/tablet';
 import { claimMediaFocus, onMediaFocusChange, releaseMediaFocus } from '@/player/mediaFocus';
 import { MINI_PLAYER_HEIGHT, useMiniPlayerLayout } from '@/player/miniPlayerLayout';
 import { enforceSingleWatchScreen, isWatchPath, openLive, openVideo, setPlayerNavigationRef } from '@/player/navigation';
@@ -586,7 +586,7 @@ export function PlayerProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const closeWatchPartyRoute = useCallback(() => {
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    void lockAppOrientation();
     const currentPath = pathnameRef.current;
     if ((!currentPath.startsWith('/video/') && !currentPath.startsWith('/watch-party/')) || partyRouteClosePendingRef.current) return;
     partyRouteClosePendingRef.current = true;
@@ -877,7 +877,7 @@ function MiniPlayer() {
     <Animated.View
       entering={FadeInDown.duration(260)}
       exiting={FadeOutDown.duration(180)}
-      style={[styles.mini, { bottom: layout.bottom }]}
+      style={[styles.mini, layout.frame, { bottom: layout.bottom }]}
     >
       <PressableScale onPress={open} style={styles.preview}>
         {/* Android only presents HDR on a SurfaceView; TextureView washes it out. */}
@@ -924,8 +924,6 @@ const useStyles = makeStyles(() => ({
   mini: {
     position: 'absolute',
     zIndex: 100,
-    left: 10,
-    right: 10,
     height: MINI_PLAYER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',

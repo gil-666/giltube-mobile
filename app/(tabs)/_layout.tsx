@@ -8,7 +8,9 @@ import { youtubeImportAPI, youtubeImportKeys } from '@/api/youtubeImport';
 import { useAuth } from '@/auth/AuthProvider';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeSheet } from '@/components/SwipeSheet';
+import { TabletSidebar } from '@/components/TabletSidebar';
 import { useI18n } from '@/i18n';
+import { useSidebarMode } from '@/layout/tablet';
 import { tabBarBottomInset, tabBarHeight } from '@/player/miniPlayerLayout';
 import { colors, makeStyles, radii } from '@/theme/tokens';
 
@@ -34,6 +36,8 @@ export default function TabLayout() {
   // time the Create sheet opens.
   const youtubeImport = useQuery({ queryKey: youtubeImportKeys.access, queryFn: youtubeImportAPI.access, enabled: createOpen && status === 'signedIn', staleTime: 0 });
   const bottomInset = tabBarBottomInset(insets.bottom);
+  // Wide windows (tablets) swap the bottom bar for a web-style sidebar.
+  const sidebar = useSidebarMode();
 
   const openCreate = () => {
     if (status !== 'signedIn') { router.push('/login'); return; }
@@ -59,7 +63,19 @@ export default function TabLayout() {
     <Tabs
       // Back from You (off the bar) returns to the tab it was opened from.
       backBehavior="history"
+      tabBar={sidebar.mode === 'none' ? undefined : ({ state, navigation }) => <TabletSidebar
+        mode={sidebar.mode === 'full' ? 'full' : 'rail'}
+        activeRoute={state.routes[state.index]?.name ?? 'index'}
+        onNavigate={(name) => {
+          const route = state.routes.find((item) => item.name === name);
+          if (!route) return;
+          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!event.defaultPrevented) navigation.navigate(name);
+        }}
+        onCreate={openCreate}
+      />}
       screenOptions={{
+        tabBarPosition: sidebar.mode === 'none' ? 'bottom' : 'left',
         headerShown: false,
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textDim,

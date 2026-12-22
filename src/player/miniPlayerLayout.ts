@@ -2,6 +2,8 @@ import { usePathname, useSegments } from 'expo-router';
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSidebarMode } from '@/layout/tablet';
+
 // Where mini players (video and music) sit: just above the bottom tab bar on
 // tab screens, and at the bottom edge on every other screen so they never
 // float over empty space. Both mini players use this, and only one of them is
@@ -32,16 +34,21 @@ export interface MiniPlayerLayout {
   contentInset: number;
   /** True when the tab bar is showing under the mini player. */
   aboveTabBar: boolean;
+  /** Horizontal placement: full width on phones, a card at the bottom right on wide windows. */
+  frame: { left: number; right: number } | { right: number; width: number };
 }
 
 export function useMiniPlayerLayout(): MiniPlayerLayout {
   const insets = useSafeAreaInsets();
   const segments = useSegments();
   const pathname = usePathname();
-  const aboveTabBar = segments[0] === '(tabs)';
+  const sidebar = useSidebarMode();
+  // Wide windows show a sidebar instead of the bottom bar (app/(tabs)/_layout.tsx).
+  const aboveTabBar = segments[0] === '(tabs)' && !sidebar.wide;
   const visible = !HIDDEN_PATHS.some((pattern) => pattern.test(pathname));
   const bottom = aboveTabBar
     ? tabBarHeight(tabBarBottomInset(insets.bottom)) + GAP
     : Math.max(insets.bottom, 8) + GAP;
-  return { visible, bottom, contentInset: bottom + MINI_PLAYER_HEIGHT + GAP, aboveTabBar };
+  const frame = sidebar.wide ? { right: Math.max(insets.right, 0) + 16, width: 420 } : { left: 10, right: 10 };
+  return { visible, bottom, contentInset: bottom + MINI_PLAYER_HEIGHT + GAP, aboveTabBar, frame };
 }

@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
@@ -9,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { setContentLanguage } from '@/api/client';
 import { AuthProvider } from '@/auth/AuthProvider';
+import { lockAppOrientation } from '@/layout/tablet';
 import { AppLinkVerificationPrompt } from '@/app-links/AppLinkVerificationPrompt';
 import { ChannelProvider } from '@/channels/ChannelProvider';
 import { useI18n } from '@/i18n';
@@ -33,7 +33,7 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   useEffect(() => {
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    void lockAppOrientation();
   }, []);
 
   return (

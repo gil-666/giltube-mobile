@@ -47,7 +47,7 @@ export default function LoginScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
       <LinearGradient colors={[withAlpha(colors.accentDark, 0.44), 'transparent']} style={styles.topGlow} />
-      <Animated.View entering={FadeIn.duration(500)} style={styles.brand}><Image source={require('../assets/images/giltube-wordmark-large.png')} style={styles.heroLogo} contentFit="contain" accessibilityLabel="GilTube" accessibilityIgnoresInvertColors /></Animated.View>
+      <Animated.View pointerEvents="none" entering={FadeIn.duration(500)} style={styles.brand}><Image source={require('../assets/images/giltube-wordmark-large.png')} style={styles.heroLogo} contentFit="contain" accessibilityLabel="GilTube" accessibilityIgnoresInvertColors /></Animated.View>
 
       <Animated.View style={[styles.orb, glowStyle]} />
       <Animated.View entering={FadeInDown.delay(100).duration(620).springify()} style={styles.content}>
@@ -72,9 +72,10 @@ const useStyles = makeStyles(() => ({
   screen: { flex: 1, overflow: 'hidden', backgroundColor: colors.screen, paddingHorizontal: 24 },
   topGlow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
   brand: { zIndex: 2, height: 240, marginTop: -18, alignItems: 'center', justifyContent: 'center' },
-  heroLogo: { width: '150%', aspectRatio: 2816 / 1536 },
+  // Capped so the wordmark (and its box) can't spread over the buttons on tablets.
+  heroLogo: { width: '150%', maxWidth: 760, aspectRatio: 2816 / 1536 },
   orb: { position: 'absolute', width: 340, height: 340, borderRadius: 170, right: -170, top: 120, backgroundColor: withAlpha(colors.accent, 0.18) },
-  content: { flex: 1, justifyContent: 'flex-end', paddingBottom: 32 },
+  content: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', justifyContent: 'flex-end', paddingBottom: 32 },
   eyebrow: { color: colors.accentBright, fontSize: 12, fontWeight: '900', letterSpacing: 2 },
   title: { color: colors.text, fontSize: 42, lineHeight: 45, letterSpacing: -1.8, fontWeight: '900', marginTop: 14 },
   body: { color: colors.textMuted, fontSize: 16, lineHeight: 24, marginTop: 18, maxWidth: 430 },

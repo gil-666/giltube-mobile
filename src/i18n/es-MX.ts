@@ -33,6 +33,7 @@ export const esMX: Record<string, string> = {
   "Sign in only when you want synced history, comments, subscriptions, notifications, or playlists.": "Inicia sesión cuando quieras sincronizar tu historial, comentarios, suscripciones, notificaciones o listas.",
   "Sign in with GILid": "Iniciar sesión con GILid",
   "YOUR GILTUBE": "TU GILTUBE",
+  "YOU": "TÚ",
   "Switch channel": "Cambiar canal",
   "Notification preferences": "Preferencias de notificaciones",
   "Watch parties": "Salas para ver juntos",

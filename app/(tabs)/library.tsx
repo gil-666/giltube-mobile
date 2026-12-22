@@ -31,7 +31,7 @@ export default function LibraryScreen() {
   const playlists = useQuery({ queryKey: ['playlists', account?.id], queryFn: () => giltubeAPI.playlists(account!.id), enabled: status === 'signedIn' && !!account });
   const playlistItems = Array.isArray(playlists.data?.playlists) ? playlists.data.playlists : [];
   const openDownload = (index: number) => { const entry = downloads[index]; if (entry) openVideo(entry.video, { sourceUri: entry.fileUri }); };
-  return <ScrollView style={styles.screen} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 110, contentInset + 12) }}>
+  return <ScrollView style={styles.screen} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 110, contentInset + 12), width: '100%', maxWidth: 860, alignSelf: 'center' }}>
     <Text style={styles.heading}>{t('Library')}</Text>
     <MusicLibrarySection />
     <Text style={styles.sectionTitle}>{t('Offline downloads')}</Text>
