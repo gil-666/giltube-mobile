@@ -315,7 +315,7 @@ index 0000000..516251e
 +  }
 +}
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
-index 65f16a5..368cedf 100644
+index 65f16a5..392016c 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoModule.kt
 @@ -400,6 +400,12 @@ private inline fun <reified T : VideoView> ViewDefinitionBuilder<T>.VideoViewCom
@@ -326,7 +326,7 @@ index 65f16a5..368cedf 100644
 +    view.setStyledSubtitles(config)
 +  }
 +  Prop("subtitleBottomPadding") { view: T, fraction: Float? ->
-+    view.subtitleBottomPadding = (fraction ?: expo.modules.video.utils.SubtitleUtils.DEFAULT_BOTTOM_PADDING_FRACTION).coerceIn(0f, 0.6f)
++    view.subtitleBottomPadding = fraction?.coerceIn(0f, 0.6f)
 +  }
    Prop("startsPictureInPictureAutomatically") { view: T, autoEnterPiP: Boolean? ->
      view.autoEnterPiP = autoEnterPiP ?: false
@@ -340,29 +340,40 @@ index 65f16a5..368cedf 100644
    }
    OnViewDidUpdateProps { view ->
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
-index 58c8b10..f7ea462 100644
+index 58c8b10..6335741 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
-@@ -87,7 +87,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
-   private val windowFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-     if (hasFocus) {
-       // Reconfigure when window gains focus (returning from settings)
--      SubtitleUtils.configureSubtitleView(playerView, context)
-+      SubtitleUtils.configureSubtitleView(playerView, context, subtitleBottomPadding)
-     }
-   }
- 
-@@ -116,6 +116,46 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -116,6 +116,69 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
      pipParams = pipParams.copy(autoEnter = new)
    }
  
-+  // Fraction of the view's height kept clear below captions (GilTube: Geels
-+  // lift them above the caption and creator overlay).
-+  var subtitleBottomPadding: Float = SubtitleUtils.DEFAULT_BOTTOM_PADDING_FRACTION
++  // Where subtitles rest, as a fraction of the picture's height: HLS WebVTT
++  // cues use line -1 (the bottom edge; ExoPlayer's bottom padding fraction
++  // only applies to cues without a line), and a styled script's bottom
++  // dialogue sits at its MarginV.
++  private val WEBVTT_RESTING_FRACTION = 0.01f
++  private val STYLED_RESTING_FRACTION = 0.04f
++
++  // Fraction of the picture's height kept clear below subtitles (GilTube: the
++  // watch screen sets it, above its controls while they show). The subtitle
++  // views slide up until their bottom lines clear it; null leaves them be.
++  var subtitleBottomPadding: Float? = null
 +    set(value) {
 +      field = value
-+      SubtitleUtils.configureSubtitleView(playerView, context, value)
++      applySubtitleLift(animate = true)
 +    }
++
++  private fun applySubtitleLift(animate: Boolean) {
++    val padding = subtitleBottomPadding
++    fun slide(view: View?, resting: Float) {
++      view ?: return
++      val target = if (padding != null) -(padding - resting).coerceAtLeast(0f) * view.height else 0f
++      view.animate().cancel()
++      if (animate && view.isLaidOut) view.animate().translationY(target).setDuration(180).start() else view.translationY = target
++    }
++    slide(playerView.subtitleView, WEBVTT_RESTING_FRACTION)
++    slide(styledSubtitleView, STYLED_RESTING_FRACTION)
++  }
 +
 +  // GilTube: libass rendering of the showing track's original ASS script,
 +  // inside the video's content frame so it follows the picture's size and
@@ -382,6 +393,9 @@ index 58c8b10..f7ea462 100644
 +      val contentFrame = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)
 +      (contentFrame ?: playerView).addView(created, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 +      styledSubtitleView = created
++      created.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
++        if (bottom - top != oldBottom - oldTop) applySubtitleLift(animate = false)
++      }
 +    }
 +    view.setConfig(config)
 +  }
@@ -399,7 +413,7 @@ index 58c8b10..f7ea462 100644
    var contentFit: ContentFit = ContentFit.CONTAIN
      set(value) {
        playerView.resizeMode = value.toResizeMode()
-@@ -133,6 +173,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+@@ -133,6 +196,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
        oldPlayer?.removeListener(this)
        newPlayer?.addListener(this)
        field = newPlayer
@@ -407,42 +421,16 @@ index 58c8b10..f7ea462 100644
        shouldHideSurfaceView = !hasEmittedFirstFrame
        applySurfaceViewVisibility()
        attachPlayer()
-@@ -196,7 +237,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
-     this.playerView.videoSurfaceView?.alpha = 0f
+@@ -197,6 +261,9 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
  
      // Configure subtitle view to fix sizing issues with embedded styles
--    SubtitleUtils.configureSubtitleView(playerView, context)
-+    SubtitleUtils.configureSubtitleView(playerView, context, subtitleBottomPadding)
+     SubtitleUtils.configureSubtitleView(playerView, context)
++    playerView.subtitleView?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
++      if (bottom - top != oldBottom - oldTop) applySubtitleLift(animate = false)
++    }
      addView(
        playerView,
        ViewGroup.LayoutParams(
-@@ -356,7 +397,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
-     // Set up listener for accessibility caption changes when attached to window
-     setupCaptioningChangeListener()
-     // Reconfigure when view is attached (handles returning from settings)
--    SubtitleUtils.configureSubtitleView(playerView, context)
-+    SubtitleUtils.configureSubtitleView(playerView, context, subtitleBottomPadding)
- 
-     // Set up window focus change listener
-     decorView.onFocusChangeListener = windowFocusChangeListener
-@@ -368,7 +409,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
-     super.onVisibilityChanged(changedView, visibility)
-     if (visibility == View.VISIBLE) {
-       // Reconfigure subtitles when view becomes visible (immediate response)
--      SubtitleUtils.configureSubtitleView(playerView, context)
-+      SubtitleUtils.configureSubtitleView(playerView, context, subtitleBottomPadding)
-     }
-   }
- 
-@@ -427,7 +468,7 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
-   private fun setupCaptioningChangeListener() {
-     val captioningManager = context.getSystemService(Context.CAPTIONING_SERVICE) as? CaptioningManager
- 
--    captioningChangeListener = SubtitleUtils.createCaptioningChangeListener(playerView, context)
-+    captioningChangeListener = SubtitleUtils.createCaptioningChangeListener(playerView, context) { subtitleBottomPadding }
- 
-     captioningChangeListener?.let { listener ->
-       captioningManager?.addCaptioningChangeListener(listener)
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayerAudioTracks.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayerAudioTracks.kt
 index fbccab6..54b2ed7 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayerAudioTracks.kt
@@ -527,7 +515,7 @@ index 52bdcd8..98083fa 100644
      }
    }
 diff --git a/node_modules/expo-video/build/VideoView.types.d.ts b/node_modules/expo-video/build/VideoView.types.d.ts
-index 1e9cdeb..44269e2 100644
+index 1e9cdeb..06b7e6e 100644
 --- a/node_modules/expo-video/build/VideoView.types.d.ts
 +++ b/node_modules/expo-video/build/VideoView.types.d.ts
 @@ -17,6 +17,18 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
@@ -535,7 +523,7 @@ index 1e9cdeb..44269e2 100644
  export type SurfaceType = 'textureView' | 'surfaceView';
  export interface VideoViewProps extends ViewProps {
 +    /**
-+     * Fraction of the view's height kept clear below subtitles (0-0.6). Defaults to 0.14.
++     * GilTube: fraction of the picture's height kept clear below subtitles (0-0.6); the subtitles slide up to clear it. Unset leaves them in place.
 +     * @platform android
 +     */
 +    subtitleBottomPadding?: number;
@@ -550,7 +538,7 @@ index 1e9cdeb..44269e2 100644
       * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup) hook to create one.
       */
 diff --git a/node_modules/expo-video/src/VideoView.types.ts b/node_modules/expo-video/src/VideoView.types.ts
-index 665adef..de713c6 100644
+index 665adef..3d0d29c 100644
 --- a/node_modules/expo-video/src/VideoView.types.ts
 +++ b/node_modules/expo-video/src/VideoView.types.ts
 @@ -21,6 +21,18 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
@@ -558,7 +546,7 @@ index 665adef..de713c6 100644
  
  export interface VideoViewProps extends ViewProps {
 +  /**
-+   * Fraction of the view's height kept clear below subtitles (0-0.6). Defaults to 0.14.
++   * GilTube: fraction of the picture's height kept clear below subtitles (0-0.6); the subtitles slide up to clear it. Unset leaves them in place.
 +   * @platform android
 +   */
 +  subtitleBottomPadding?: number;

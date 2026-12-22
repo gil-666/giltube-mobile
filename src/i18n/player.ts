@@ -21,4 +21,6 @@ export const playerEsMX: Record<string, string> = {
   'Standard picture': 'Imagen estándar',
   'Expanded picture, same audio and subtitles': 'Imagen ampliada, mismo audio y subtítulos',
   'Could not switch version': 'No se pudo cambiar de versión',
+  'Casting to': 'Transmitiendo a',
+  'Casting': 'Transmitiendo',
 };

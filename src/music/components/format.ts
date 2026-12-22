@@ -8,10 +8,13 @@ export function trackArtistCredit(track: Pick<MusicTrack, 'artist_name' | 'featu
   return [track.artist_name, ...(track.featured_artists || [])].filter(Boolean).join(', ');
 }
 
-/** "3:07" */
+/** "3:07", "1:02:45" */
 export function formatDuration(seconds: number) {
   const total = Math.max(0, Math.round(Number(seconds || 0)));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = String(total % 60).padStart(2, '0');
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`;
 }
 
 /** "1 hr 4 min", "38 min 12 s", "45 s" */
