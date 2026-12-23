@@ -639,15 +639,14 @@ function UnavailableVideo({ reason }: { reason: string }) {
 function OwnerModerationBanners({ video }: { video: import('@/types/api').Video }) {
   const styles = useStyles();
   const { t } = useI18n();
-  const labels = video.moderation || [];
+  // Music notices get no banner: the "Music in this video" card already covers them.
+  const labels = (video.moderation || []).filter((label) => label.kind !== 'music_notice');
   if (!labels.length && video.status !== 'removed' && video.status !== 'held') return null;
   const warning = labels.find((label) => label.kind === 'warning');
-  const music = labels.find((label) => label.kind === 'music_notice');
   const banners: { key: string; text: string; caseID?: string; tone: 'red' | 'amber' | 'sky' }[] = [];
   if (video.status === 'removed') banners.push({ key: 'removed', text: 'This video was removed from the public by a community guidelines warning. Only you can see it.', caseID: warning?.case_id, tone: 'red' });
   else if (video.status === 'held') banners.push({ key: 'held', text: 'This video is hidden while a moderator reviews it. Only you can see it.', caseID: warning?.case_id, tone: 'amber' });
   else if (warning) banners.push({ key: 'warning', text: 'Community guidelines warning', caseID: warning.case_id, tone: warning.state === 'under_review' ? 'amber' : 'red' });
-  if (music) banners.push({ key: 'music', text: 'Music from GilTube Music was found in this video.', caseID: music.case_id, tone: 'sky' });
   return <>{banners.map((banner) => <PressableScale key={banner.key} disabled={!banner.caseID} onPress={() => banner.caseID && router.push({ pathname: '/warnings/[id]', params: { id: banner.caseID } })} style={[styles.modBanner, banner.tone === 'red' ? styles.modRed : banner.tone === 'amber' ? styles.modAmber : styles.modSky]}>
     <Ionicons name={banner.tone === 'sky' ? 'musical-notes' : banner.tone === 'amber' ? 'hourglass-outline' : 'warning'} size={17} color={colors.text} />
     <Text style={styles.modText}>{t(banner.text)}</Text>
