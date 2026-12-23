@@ -21,3 +21,7 @@ modules/*/android/.cxx/
 # OTA update signing key (certs/certificate.pem is public and committed).
 keys/
 dist-ota/
+
+# Local build logs and Python caches
+bundle-build-*.log
+__pycache__/
