@@ -11,7 +11,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { ActivityIndicator, Alert, AppState, BackHandler, KeyboardAvoidingView, Linking, Platform, ScrollView, Share, StyleProp, StyleSheet, Text, TextInput, TextStyle, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { CastButton } from 'react-native-google-cast';
-import Animated, { FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { giltubeAPI } from '@/api/giltube';
@@ -43,6 +43,8 @@ import { formatPlaybackTime, isResumable } from '@/utils/watchProgress';
 import { localizeTrackLabel } from '@/utils/trackLabels';
 import { useStyledSubtitles, useVideoHasStyledSubtitles } from '@/player/styledSubtitles';
 import { useSubtitleBridge } from '@/player/subtitleBridge';
+import { useImmersiveMode } from '@/player/useImmersiveMode';
+import { usePlayerChrome } from '@/player/usePlayerChrome';
 import { isCastableURL, useVideoCast } from '@/player/cast';
 import { splitTimestamps, TimestampSeekContext } from '@/utils/timestamps';
 import type { Comment, MusicTrack, RelatedMedia, Video } from '@/types/api';
@@ -89,9 +91,9 @@ function VideoWatchScreen() {
   const { t, locale, compactNumber, number } = useI18n();
   const { account, status } = useAuth(); const signedIn = status === 'signedIn' && !!account; const { activeChannelID: actorID } = useActiveChannel();
   const { player, video: activeVideo, mode, quality, isLoading: sourceLoading, playbackMasterURL, hdr, setHDREnabled, versionKind, setVersion, watchParty, clipRange: activeClipRange, play, syncClip, switchQuality, joinWatchParty, sendWatchPartyPlayback, minimize, expand, dismiss } = usePlayer(); const { settings, update: updateSettings } = useAppSettings();
-  const [playerError, setPlayerError] = useState<{ id: string; message: string } | null>(null); const [menuOpen, setMenuOpen] = useState(false); const [playlistOpen, setPlaylistOpen] = useState(false); const [playlistCreatorOpen, setPlaylistCreatorOpen] = useState(false); const [qualityOpen, setQualityOpen] = useState(false); const [downloadQualityOpen, setDownloadQualityOpen] = useState(false); const [captionOpen, setCaptionOpen] = useState(false); const [audioOpen, setAudioOpen] = useState(false); const [gifOpen, setGIFOpen] = useState(false); const [commentText, setCommentText] = useState(''); const [expandedDescriptionID, setExpandedDescriptionID] = useState(''); const [progressWidth, setProgressWidth] = useState(1); const [seekFeedback, setSeekFeedback] = useState<{ seconds: number; direction: -1 | 1; nonce: number } | null>(null); const [chromeInteractive, setChromeInteractive] = useState(true); const [dismissedHighlightID, setDismissedHighlightID] = useState(''); const [commentsY, setCommentsY] = useState<number | null>(null);
+  const [playerError, setPlayerError] = useState<{ id: string; message: string } | null>(null); const [menuOpen, setMenuOpen] = useState(false); const [playlistOpen, setPlaylistOpen] = useState(false); const [playlistCreatorOpen, setPlaylistCreatorOpen] = useState(false); const [qualityOpen, setQualityOpen] = useState(false); const [downloadQualityOpen, setDownloadQualityOpen] = useState(false); const [captionOpen, setCaptionOpen] = useState(false); const [audioOpen, setAudioOpen] = useState(false); const [gifOpen, setGIFOpen] = useState(false); const [commentText, setCommentText] = useState(''); const [expandedDescriptionID, setExpandedDescriptionID] = useState(''); const [progressWidth, setProgressWidth] = useState(1); const [seekFeedback, setSeekFeedback] = useState<{ seconds: number; direction: -1 | 1; nonce: number } | null>(null); const [dismissedHighlightID, setDismissedHighlightID] = useState(''); const [commentsY, setCommentsY] = useState<number | null>(null);
   const [fullscreenPartyChatVisible, setFullscreenPartyChatVisible] = useState(true);
-  const videoViewRef = useRef<VideoView>(null); const contentScrollRef = useRef<ScrollView>(null); const resumedVideoRef = useRef(''); const preferencesVideoRef = useRef(''); const focusedScrollRef = useRef(''); const window = useWindowDimensions(); const chromeOpacity = useSharedValue(1);
+  const videoViewRef = useRef<VideoView>(null); const contentScrollRef = useRef<ScrollView>(null); const resumedVideoRef = useRef(''); const preferencesVideoRef = useRef(''); const focusedScrollRef = useRef(''); const window = useWindowDimensions();
   const timeUpdate = useEvent(player, 'timeUpdate', { currentTime: player.currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null });
   const statusChange = useEvent(player, 'statusChange', { status: player.status });
   const audioTrackChange = useEvent(player, 'audioTrackChange', { audioTrack: player.audioTrack, previousAudioTrack: null });
@@ -149,6 +151,7 @@ function VideoWatchScreen() {
   // two columns: player and details on the left, Up next on the right.
   const [tabletFullscreen, setTabletFullscreen] = useState(false);
   const isFullscreen = showingPlayer && (IS_TABLET ? tabletFullscreen : window.width > window.height);
+  useImmersiveMode(isFullscreen);
   const sideColumnWidth = IS_TABLET && window.width >= 1000 ? Math.round(Math.min(420, Math.max(320, window.width * 0.3))) : 0;
   const inlinePlayerWidth = window.width - sideColumnWidth;
   const playerWidth = isFullscreen ? window.width : inlinePlayerWidth;
@@ -162,6 +165,7 @@ function VideoWatchScreen() {
     : null;
   const cast = useVideoCast(player, castMedia);
   const isCasting = cast.casting;
+  const { chromeInteractive, chromeMotion, revealPlayerChrome, tapHandlers } = usePlayerChrome(isCasting);
   const isPlaying = isCasting ? cast.playing : !!playingChange?.isPlaying;
   const duration = isCasting ? Math.max(0, cast.duration || player.duration || 0) : clipRange ? clipRange.end - clipRange.start : Math.max(0, player.duration || 0);
   const clipTime = isCasting ? Math.min(duration || Infinity, cast.position) : clipRange ? Math.min(duration, Math.max(0, currentTime - clipStart)) : currentTime;
@@ -409,16 +413,10 @@ function VideoWatchScreen() {
     return () => subscription.remove();
   }, [handleMinimize, setTabletFullscreen, tabletFullscreen]));
   const { seek: castSeek, seekBy: castSeekBy } = cast;
-  const revealPlayerChrome = useCallback(() => {
-    setChromeInteractive(true);
-    // While casting the controls are the remote: they stay up.
-    if (isCasting) { chromeOpacity.value = withTiming(1, { duration: 120 }); return; }
-    chromeOpacity.value = withSequence(withTiming(1, { duration: 120 }), withDelay(2600, withTiming(0, { duration: 420 }, (finished) => { if (finished) runOnJS(setChromeInteractive)(false); })));
-  }, [chromeOpacity, isCasting]);
   useEffect(() => { if (!showingPlayer) return; const timer = setTimeout(revealPlayerChrome, 0); return () => clearTimeout(timer); }, [revealPlayerChrome, showingPlayer]);
   const seekBy = useCallback((direction: -1 | 1) => { if (isCasting) { const seconds = settings.doubleTapSeconds * direction; castSeekBy(seconds); setSeekFeedback({ seconds: Math.abs(seconds), direction, nonce: Date.now() }); void Haptics.selectionAsync(); revealPlayerChrome(); return; } if ((isWatchParty && !canControlParty) || introState !== 'done') return; const seconds = settings.doubleTapSeconds * direction; const total = clipRange ? clipRange.end : Math.max(0, player.duration || 0); const target = Math.max(clipStart, total > 0 ? Math.min(total, player.currentTime + seconds) : player.currentTime + seconds); if (isWatchParty) void sendWatchPartyPlayback('seek', target); else player.currentTime = target; setSeekFeedback({ seconds: Math.abs(seconds), direction, nonce: Date.now() }); void Haptics.selectionAsync(); revealPlayerChrome(); }, [canControlParty, castSeekBy, clipRange, clipStart, introState, isCasting, isWatchParty, player, revealPlayerChrome, sendWatchPartyPlayback, settings.doubleTapSeconds]);
   useEffect(() => { if (!seekFeedback) return; const timer = setTimeout(() => setSeekFeedback(null), 650); return () => clearTimeout(timer); }, [seekFeedback]);
-  const swipeDown = useMemo(() => Gesture.Pan().activeOffsetY(12).failOffsetX([-36, 36]).onBegin(() => { runOnJS(revealPlayerChrome)(); }).onUpdate((event) => { translateY.value = Math.max(0, event.translationY); }).onEnd((event) => { if (event.translationY > 82 || event.velocityY > 720) { runOnJS(handleMinimize)(); return; } translateY.value = withSpring(0, motion.spring); }), [handleMinimize, revealPlayerChrome, translateY]);
+  const swipeDown = useMemo(() => Gesture.Pan().activeOffsetY(12).failOffsetX([-36, 36]).onStart(() => { runOnJS(revealPlayerChrome)(); }).onUpdate((event) => { translateY.value = Math.max(0, event.translationY); }).onEnd((event) => { if (event.translationY > 82 || event.velocityY > 720) { runOnJS(handleMinimize)(); return; } translateY.value = withSpring(0, motion.spring); }), [handleMinimize, revealPlayerChrome, translateY]);
   const doubleTap = useMemo(() => Gesture.Tap().numberOfTaps(2).maxDuration(280).onEnd((event) => { runOnJS(seekBy)(event.x < playerWidth / 2 ? -1 : 1); }), [seekBy, playerWidth]);
   const playerGesture = useMemo(() => Gesture.Race(swipeDown, doubleTap), [doubleTap, swipeDown]);
   // A timestamp tapped in the description or a comment: play from there.
@@ -437,7 +435,6 @@ function VideoWatchScreen() {
   const beginScrub = useCallback(() => { void Haptics.selectionAsync(); revealPlayerChrome(); }, [revealPlayerChrome]);
   const progressGesture = useMemo(() => Gesture.Pan().minDistance(0).onBegin((event) => { runOnJS(beginScrub)(); runOnJS(seekToX)(event.x); }).onUpdate((event) => { runOnJS(seekToX)(event.x); }).onEnd(() => { runOnJS(commitPartySeek)(); }), [beginScrub, commitPartySeek, seekToX]);
   const playerMotion = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }, { scale: 1 - Math.min(translateY.value / 1800, .08) }], borderRadius: Math.min(translateY.value / 5, 20) }));
-  const chromeMotion = useAnimatedStyle(() => ({ opacity: chromeOpacity.value }));
   const requireAccount = () => { if (!signedIn) { router.push('/login'); return false; } if (!actorID) { Alert.alert(t('Channel needed'), t('Create or select a channel on GilTube first.')); return false; } return true; };
 
   const likeMutation = useMutation({ mutationFn: () => liked.data?.liked ? giltubeAPI.unlike(id, actorID) : giltubeAPI.like(id, actorID), onSuccess: (data) => { queryClient.setQueryData(['liked', id, actorID], { liked: data.liked ?? !liked.data?.liked, disliked: false }); void videoQuery.refetch(); }, onError: (error) => Alert.alert(t('Like failed'), error.message) });
@@ -532,7 +529,7 @@ function VideoWatchScreen() {
         <Text style={styles.signInBody}>{t('Movies, series and music on GilTube are for registered users. Sign in or create a free account to keep watching.')}</Text>
         <PressableScale onPress={() => router.push('/login')} style={styles.signInButton}><Text style={styles.signInButtonText}>{t('Sign in')}</Text></PressableScale>
       </View>}
-      {showingPlayer ? <VideoView key={`${isFullscreen ? 'landscape' : 'portrait'}${IS_TABLET && window.width > window.height ? '-wide' : ''}-player-${surfaceKey}-${isPlayingHDR ? 'hdr' : 'sdr'}`} ref={videoViewRef} player={player} onTouchStart={revealPlayerChrome} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture={settings.pipEnabled} startsPictureInPictureAutomatically={settings.pipEnabled} contentFit="contain" surfaceType={isPlayingHDR ? 'surfaceView' : 'textureView'} styledSubtitles={styledSubtitles} subtitleBottomPadding={subtitleBottomPadding} /> : playerReleased && isFocused ? <PressableScale accessibilityLabel={t('Play')} onPress={() => { setPlayerError(null); void playOwnVideo(video); }} style={styles.playerLoading}><Image source={resolveMediaURL(video.thumbnail_url)} style={[StyleSheet.absoluteFill, styles.releasedPoster]} contentFit="cover" /><View style={styles.releasedPlay}><Ionicons name="play" color={colors.white} size={40} style={styles.centerPlayIcon} /></View></PressableScale> : <View style={styles.playerLoading}><ActivityIndicator color={colors.accentBright} />{playerError?.id === id && <Text style={styles.playerError}>{playerError.message}</Text>}</View>}
+      {showingPlayer ? <VideoView key={`${isFullscreen ? 'landscape' : 'portrait'}${IS_TABLET && window.width > window.height ? '-wide' : ''}-player-${surfaceKey}-${isPlayingHDR ? 'hdr' : 'sdr'}`} ref={videoViewRef} player={player} {...tapHandlers} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture={settings.pipEnabled} startsPictureInPictureAutomatically={settings.pipEnabled} contentFit="contain" surfaceType={isPlayingHDR ? 'surfaceView' : 'textureView'} styledSubtitles={styledSubtitles} subtitleBottomPadding={subtitleBottomPadding} /> : playerReleased && isFocused ? <PressableScale accessibilityLabel={t('Play')} onPress={() => { setPlayerError(null); void playOwnVideo(video); }} style={styles.playerLoading}><Image source={resolveMediaURL(video.thumbnail_url)} style={[StyleSheet.absoluteFill, styles.releasedPoster]} contentFit="cover" /><View style={styles.releasedPlay}><Ionicons name="play" color={colors.white} size={40} style={styles.centerPlayIcon} /></View></PressableScale> : <View style={styles.playerLoading}><ActivityIndicator color={colors.accentBright} />{playerError?.id === id && <Text style={styles.playerError}>{playerError.message}</Text>}</View>}
       {showingPlayer && isCasting && <View pointerEvents="none" style={styles.castingCover}>{!!video?.thumbnail_url && <Image source={resolveMediaURL(video.thumbnail_url)} style={[StyleSheet.absoluteFill, styles.releasedPoster]} contentFit="cover" />}<Ionicons name="tv-outline" color={colors.white} size={30} style={styles.centerPlayIcon} /><Text style={styles.castingText}>{cast.deviceName ? `${t('Casting to')} ${cast.deviceName}` : t('Casting')}</Text>{cast.buffering && <ActivityIndicator color={colors.white} />}</View>}
       {showingPlayer && !isCasting && bridgeCaptions.length > 0 && <View pointerEvents="none" style={[styles.bridgeCaptions, { bottom: bridgeCaptionBottom }]}><Text style={styles.bridgeCaptionText}>{bridgeCaptions.join('\n')}</Text></View>}
       {showPlaybackLoading && <View pointerEvents="none" style={styles.buffering}><View style={styles.bufferingDisc}><ActivityIndicator color={colors.white} size="large" /></View></View>}

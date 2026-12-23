@@ -1,6 +1,6 @@
 {
   "name": "giltube-mobile",
-  "version": "0.9.54",
+  "version": "0.9.55",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -26,6 +26,7 @@
     "expo-image-picker": "~57.0.21",
     "expo-linear-gradient": "~57.0.1",
     "expo-linking": "~57.0.7",
+    "expo-navigation-bar": "~57.0.3",
     "expo-notifications": "~57.0.13",
     "expo-router": "~57.0.15",
     "expo-screen-orientation": "~57.0.1",

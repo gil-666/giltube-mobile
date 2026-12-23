@@ -9,7 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { giltubeAPI } from '@/api/giltube';
@@ -22,6 +22,8 @@ import { LiveChat } from '@/live/LiveChat';
 import { useI18n } from '@/i18n';
 import { IS_TABLET, lockAppOrientation } from '@/layout/tablet';
 import { usePlayer } from '@/player/PlayerProvider';
+import { useImmersiveMode } from '@/player/useImmersiveMode';
+import { usePlayerChrome } from '@/player/usePlayerChrome';
 import { colors, makeStyles, radii, withAlpha } from '@/theme/tokens';
 import { resolveMediaURL } from '@/utils/media';
 
@@ -39,8 +41,6 @@ export default function LiveScreen() {
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const [fullscreenChatVisible, setFullscreenChatVisible] = useState(true);
 	const [qualityOpen, setQualityOpen] = useState(false);
-  const [chromeInteractive, setChromeInteractive] = useState(true);
-  const chromeOpacity = useSharedValue(1);
   const [countdownNow, setCountdownNow] = useState<number | null>(null);
   const [viewerID] = useState(() => Crypto.randomUUID());
   const liveQuery = useQuery({ queryKey: ['live-stream', channelId], queryFn: () => giltubeAPI.liveStream(channelId), enabled: !!channelId, refetchInterval: 2_000 });
@@ -55,19 +55,11 @@ export default function LiveScreen() {
   // capped so chat stays in view on a landscape tablet.
   const [tabletFullscreen, setTabletFullscreen] = useState(false);
   const isFullscreen = showingPlayer && (IS_TABLET ? tabletFullscreen : window.width > window.height);
+  useImmersiveMode(isFullscreen);
   const inlinePlayerWidth = IS_TABLET ? Math.min(window.width, Math.round((window.height - insets.top) * 0.58 * 16 / 9)) : window.width;
   const offsetFromLive = Math.abs(timeUpdate?.currentOffsetFromLive ?? player.currentOffsetFromLive ?? 0);
   const atLiveEdge = offsetFromLive < 8;
-  const revealPlayerChrome = useCallback(() => {
-    setChromeInteractive(true);
-    chromeOpacity.value = withSequence(
-      withTiming(1, { duration: 120 }),
-      withDelay(2_600, withTiming(0, { duration: 420 }, (finished) => {
-        if (finished) runOnJS(setChromeInteractive)(false);
-      })),
-    );
-  }, [chromeOpacity]);
-  const chromeMotion = useAnimatedStyle(() => ({ opacity: chromeOpacity.value }));
+  const { chromeInteractive, chromeMotion, revealPlayerChrome, tapHandlers } = usePlayerChrome(!showingPlayer || !isLive);
   const scheduledCountdown = (() => {
     if (isLive || !live?.scheduled_for || countdownNow === null) return '';
     const scheduledAt = new Date(live.scheduled_for).getTime();
@@ -168,19 +160,6 @@ export default function LiveScreen() {
     };
   }, [isLive, live?.scheduled_for]);
 
-  useEffect(() => {
-    if (!showingPlayer || !isLive) {
-      cancelAnimation(chromeOpacity);
-      chromeOpacity.value = 1;
-      return;
-    }
-    const timer = setTimeout(revealPlayerChrome, 0);
-    return () => {
-      clearTimeout(timer);
-      cancelAnimation(chromeOpacity);
-    };
-  }, [chromeOpacity, isLive, revealPlayerChrome, showingPlayer]);
-
   const toggleFullscreen = () => {
     revealPlayerChrome();
     if (IS_TABLET) setTabletFullscreen(!isFullscreen);
@@ -205,7 +184,7 @@ export default function LiveScreen() {
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <StatusBar hidden={isFullscreen} />
     <View style={[styles.player, isFullscreen ? styles.playerFullscreen : { marginTop: insets.top, width: inlinePlayerWidth, alignSelf: 'center' }]}>
-      {showingPlayer ? <VideoView key={IS_TABLET ? `${isFullscreen ? 'full' : 'inline'}-${window.width > window.height ? 'land' : 'port'}` : undefined} player={player} onTouchStart={revealPlayerChrome} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" surfaceType="textureView" /> : <Image source={resolveMediaURL(live?.thumbnail_url || live?.channel?.avatar_url)} style={[StyleSheet.absoluteFill, !isLive && styles.offlineThumbnail]} contentFit="cover" />}
+      {showingPlayer ? <VideoView key={IS_TABLET ? `${isFullscreen ? 'full' : 'inline'}-${window.width > window.height ? 'land' : 'port'}` : undefined} player={player} {...tapHandlers} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture startsPictureInPictureAutomatically contentFit="contain" surfaceType="textureView" /> : <Image source={resolveMediaURL(live?.thumbnail_url || live?.channel?.avatar_url)} style={[StyleSheet.absoluteFill, !isLive && styles.offlineThumbnail]} contentFit="cover" />}
       {playerReleased && <PressableScale accessibilityLabel={t('Play live stream')} onPress={() => { if (live) void startLive(live); }} style={styles.releasedPlay}><Ionicons name="play" size={30} color={colors.white} /></PressableScale>}
       {(liveQuery.isLoading || playerLoading || statusChange?.status === 'loading') && <View style={styles.playerLoading}><ActivityIndicator color={colors.white} size="large" /></View>}
       {!!error && <View style={styles.playerLoading}><Ionicons name="alert-circle-outline" size={28} color={colors.accentBright} /><Text style={styles.errorText}>{error}</Text></View>}
