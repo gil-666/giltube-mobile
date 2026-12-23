@@ -6,6 +6,8 @@ export class APIError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** The JSON error body, when the server sent one. */
+    public readonly payload?: Record<string, unknown> | null,
   ) {
     super(message);
   }
@@ -50,7 +52,7 @@ export async function authenticatedFetch(path: string, init: RequestInit = {}): 
     // A proxy, firewall or bot challenge (e.g. Cloudflare's "Just a moment...")
     // answers with an HTML page; never show its markup to the user.
     const readable = text && !looksLikeHTML(text, response) ? text.slice(0, 300) : '';
-    throw new APIError(payload?.error || readable || "GilTube couldn't reach its servers. Check your connection and try again.", response.status);
+    throw new APIError(payload?.error || readable || "GilTube couldn't reach its servers. Check your connection and try again.", response.status, payload);
   }
   if (looksLikeHTML('', response)) {
     throw new APIError("GilTube couldn't reach its servers. Check your connection and try again.", 502);

@@ -2,6 +2,9 @@ import { File } from 'expo-file-system';
 
 import { apiRequest, localizedPath } from './client';
 import type {
+  ModerationCase,
+  ModerationCaseResponse,
+  ModerationOverview,
   Account,
   RelatedMedia,
   AuthSession,
@@ -227,6 +230,9 @@ export const giltubeAPI = {
     apiRequest<Playlist>('/playlists', { method: 'POST', body: JSON.stringify({ title: input.title, description: input.description || '', visibility: input.visibility || 'private', channel_id: input.channelID || '' }) }),
   addToPlaylist: (playlistID: string, videoID: string) =>
     apiRequest<{ message?: string }>(`/playlists/${encodeURIComponent(playlistID)}/videos`, { method: 'POST', body: JSON.stringify({ video_id: videoID }) }),
+  moderationOverview: () => apiRequest<ModerationOverview>('/moderation/overview'),
+  moderationCase: (caseID: string) => apiRequest<ModerationCaseResponse>(`/moderation/cases/${encodeURIComponent(caseID)}`),
+  appealModerationCase: (caseID: string, text: string) => apiRequest<{ case: ModerationCase }>(`/moderation/cases/${encodeURIComponent(caseID)}/appeal`, { method: 'POST', body: JSON.stringify({ text }) }),
   notifications: () => apiRequest<{ items: NotificationItem[] }>('/notifications?limit=50'),
   notificationPreferences: () => apiRequest<{ preferences: Record<NotificationItem['type'], boolean> }>('/notifications/preferences'),
   setNotificationPreference: (type: NotificationItem['type'], enabled: boolean) => apiRequest<{ type: NotificationItem['type']; enabled: boolean }>('/notifications/preferences', { method: 'PUT', body: JSON.stringify({ type, enabled }) }),

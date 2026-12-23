@@ -1,5 +1,6 @@
 import type { NotificationContentInput } from 'expo-notifications';
 
+import { isModerationNotification, moderationNotificationSummary } from '@/moderation/format';
 import type { NotificationItem } from '@/types/api';
 
 export const notificationAction: Record<NotificationItem['type'], string> = {
@@ -15,6 +16,10 @@ export const notificationAction: Record<NotificationItem['type'], string> = {
   new_subscriber: 'Subscribed to your channel',
 	featured_content: 'Featured on GilTube',
 	news: 'News from GilTube',
+	moderation_warning: 'Community guidelines warning',
+	moderation_review: 'Video under review',
+	moderation_update: 'Warnings & notices',
+	music_notice: 'Music notice',
 };
 
 export function localNotificationContent(item: NotificationItem, t: (source: string) => string): NotificationContentInput {
@@ -25,6 +30,22 @@ export function localNotificationContent(item: NotificationItem, t: (source: str
   const video = item.target_video?.title.trim();
   let body = comment ? `“${comment}”` : video || t(notificationAction[item.type]);
   if (comment && video) body = `${body}\n${video}`;
+
+  if (isModerationNotification(item.type)) {
+    // Localized here rather than the server's English push text.
+    body = moderationNotificationSummary(item, t);
+    if (video) body = `${body}\n${video}`;
+    return {
+      title: 'GilTube',
+      subtitle: t(notificationAction[item.type]),
+      body,
+      data: { url: item.url, type: item.type, videoID: '', commentID: '', notificationID: item.id },
+      sound: 'default',
+      color: '#ef4444',
+      priority: 'high',
+      vibrate: [0, 180, 120, 180],
+    };
+  }
 
   return {
 	title: featuredTitle || item.actor_channel.name,

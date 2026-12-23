@@ -62,6 +62,8 @@ export function notificationIDFromData(data: NotificationData) {
 }
 
 export function openNotificationContext(data: NotificationData) {
+  const warningMatch = stringValue(data, 'url').match(/^\/warnings\/([^/?#]+)/);
+  if (warningMatch) { router.push({ pathname: '/warnings/[id]', params: { id: decodeURIComponent(warningMatch[1]) } }); return; }
   const newsMatch = stringValue(data, 'url').match(/^\/news\/([^/?#]+)/);
   if (newsMatch) { router.push({ pathname: '/news/[id]', params: { id: decodeURIComponent(newsMatch[1]) } }); return; }
   const urlContext = contextFromURL(stringValue(data, 'url'));

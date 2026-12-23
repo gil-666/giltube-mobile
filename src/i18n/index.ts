@@ -4,6 +4,7 @@ import { useAppSettings } from '@/settings/AppSettingsProvider';
 
 import { esMX } from './es-MX';
 import { adminEsMX } from './admin';
+import { moderationEsMX } from './moderation';
 import { musicEsMX } from './music';
 import { musicPlayerEsMX } from './musicPlayer';
 import { playerEsMX } from './player';
@@ -48,7 +49,7 @@ export function useI18n() {
   const { settings } = useAppSettings();
   const locale = useMemo<SupportedLocale>(() => settings.language === 'system' ? systemLocale() : settings.language, [settings.language]);
   const t = useCallback((source: string, values?: Values) => {
-    let result = locale === 'es-MX' ? esMX[source] || adminEsMX[source] || musicEsMX[source] || musicPlayerEsMX[source] || playerEsMX[source] || wrappedEsMX[source] || source : source;
+    let result = locale === 'es-MX' ? esMX[source] || adminEsMX[source] || musicEsMX[source] || musicPlayerEsMX[source] || playerEsMX[source] || wrappedEsMX[source] || moderationEsMX[source] || source : source;
     if (values) Object.entries(values).forEach(([key, value]) => { result = result.replaceAll(`{${key}}`, String(value)); });
     return result;
   }, [locale]);

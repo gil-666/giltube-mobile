@@ -25,6 +25,7 @@ const nativeStaticPaths = new Set([
   '/subscriptions',
   '/themes',
   '/upload',
+  '/warnings',
   '/watch-parties',
   '/wrapped',
 ]);
@@ -45,6 +46,7 @@ const nativeDynamicPaths = [
   /^\/series\/[^/]+$/,
   /^\/themes\/[^/]+$/,
   /^\/video\/[^/]+$/,
+  /^\/warnings\/[^/]+$/,
   /^\/watch-party\/[^/]+$/,
 ];
 

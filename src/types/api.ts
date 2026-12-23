@@ -41,6 +41,94 @@ export interface Video {
   /** Plays in the Geels UI: the watch screen redirects there. */
   geel?: boolean;
   clip?: { id: string; original_video_id: string; original_video_title?: string; start_seconds: number; end_seconds: number; clipped_by_username?: string; clipped_by_channel?: string };
+  /** Warnings and music notices on the video (owner and admins only). */
+  moderation?: VideoModerationLabel[];
+  /** GilTube Music tracks a music notice found in the video. */
+  music_credits?: MusicCredit[];
+}
+
+export type ModerationCategory = 'sexual' | 'gore' | 'violence';
+export type ModerationKind = 'warning' | 'music_notice';
+export type ModerationState = 'under_review' | 'active' | 'expired' | 'dismissed' | 'reversed';
+export type ModerationAction = 'none' | 'held' | 'removed' | 'deleted' | 'age_restricted';
+
+export interface VideoModerationLabel { case_id: string; kind: ModerationKind; state: ModerationState }
+
+export interface MusicCredit {
+  track_id: string;
+  title: string;
+  slug: string;
+  artist_name: string;
+  artist_slug: string;
+  release_title: string;
+  release_slug: string;
+  cover_url: string;
+  start?: number;
+}
+
+export interface ContentDetection {
+  category: ModerationCategory;
+  decision: string;
+  max_score: number;
+  flagged_frames: number;
+  whole_video: boolean;
+  segments: { start: number; end: number; score: number }[];
+}
+
+export interface MusicDetection {
+  track_id: string;
+  title: string;
+  artist: string;
+  cover_url: string;
+  published: boolean;
+  start: number;
+  end: number;
+  track_start: number;
+  confidence: number;
+}
+
+export interface ModerationCase {
+  id: string;
+  kind: ModerationKind;
+  status: string;
+  state: ModerationState;
+  channel_id: string;
+  channel_name: string;
+  video_id?: string;
+  video_title: string;
+  video_thumbnail: string;
+  video_duration: number;
+  video_available: boolean;
+  categories: ModerationCategory[];
+  detections: ContentDetection[] | MusicDetection[] | null;
+  confidence: number;
+  origin: 'automatic' | 'review' | 'admin';
+  action: ModerationAction;
+  note: string;
+  issued_at?: string;
+  expires_at?: string;
+  reviewed_at?: string;
+  appeal_status: 'none' | 'pending' | 'approved' | 'denied';
+  appeal_text: string;
+  appeal_at?: string;
+  appeal_response: string;
+  can_appeal: boolean;
+  created_at: string;
+}
+
+export interface ModerationOverview {
+  channels: { id: string; name: string; status: string; strike_banned: boolean; active_strikes: number }[];
+  cases: ModerationCase[];
+  strikes_to_ban: number;
+  strike_days: number;
+}
+
+export interface ModerationCaseResponse {
+  case: ModerationCase;
+  music_tracks: Record<string, MusicCredit>;
+  active_strikes: number;
+  strikes_to_ban: number;
+  strike_days: number;
 }
 
 export interface LiveStream {
@@ -305,7 +393,7 @@ export interface PlaylistsResponse {
 
 export interface NotificationItem {
   id: string;
-  type: 'comment_video' | 'reply_comment' | 'like_video' | 'like_comment' | 'live_started' | 'new_video' | 'video_ready' | 'watch_party_invite' | 'watch_party_host' | 'new_subscriber' | 'featured_content' | 'news';
+  type: 'comment_video' | 'reply_comment' | 'like_video' | 'like_comment' | 'live_started' | 'new_video' | 'video_ready' | 'watch_party_invite' | 'watch_party_host' | 'new_subscriber' | 'featured_content' | 'news' | 'moderation_warning' | 'moderation_review' | 'moderation_update' | 'music_notice';
   is_read: boolean;
   created_at: string;
   actor_channel: Channel;

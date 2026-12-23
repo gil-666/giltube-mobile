@@ -117,6 +117,8 @@ function ThemedNavigator() {
         <Stack.Screen name="themes/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="themes/[code]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="news/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="warnings/index" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="warnings/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="music/releases/[slug]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="music/artists/[slug]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="music/tracks/[slug]" options={{ animation: 'slide_from_right' }} />
