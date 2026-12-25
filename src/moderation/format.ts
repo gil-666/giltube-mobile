@@ -17,6 +17,12 @@ const updateEvents: Record<string, string> = {
   appeal_approved: 'Your appeal was approved',
   appeal_denied: 'Your appeal was denied',
   review_cleared: 'Your video passed review and is public again',
+  account_suspended: 'Your account was suspended by a moderator',
+  account_banned: 'Your account was banned by a moderator',
+  account_restored: 'Your account is active again',
+  channel_suspended: 'Your channel was suspended by a moderator',
+  channel_banned_by_moderator: 'Your channel was banned by a moderator',
+  channel_reactivated: 'Your channel is active again',
 };
 
 /** One-line summary of a moderation notification, or '' for other types. */
